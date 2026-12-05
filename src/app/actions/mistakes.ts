@@ -57,7 +57,7 @@ async function fetchImages(urls: string[]): Promise<ImageInput[]> {
 }
 
 /**
- * 写真から間違いの説明を作る（パパが確かめるまでは娘には見せない下書き）
+ * 写真から間違いの説明を作る（お父さんが確かめるまでは娘には見せない下書き）
  */
 async function explainWithGemini(params: {
   subject: MistakeSubject;
@@ -313,7 +313,7 @@ export async function recordAttempt(userId: string, cardId: string, solved: bool
 }
 
 /**
- * パパの確認: 説明・種類を直して保存。approve=true で娘の画面に説明が出る
+ * お父さんの確認: 説明・種類を直して保存。approve=true で娘の画面に説明が出る
  */
 export async function reviewMistake(
   userId: string,

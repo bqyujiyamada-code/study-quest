@@ -60,7 +60,7 @@ export default function AdminPage() {
       <div className="content-wrapper">
         <header className="admin-header">
           <h1>管理者ダッシュボード</h1>
-          <p>パパ専用：お勉強の承認と精算</p>
+          <p>お父さん専用：お勉強の承認と精算</p>
           <p><Link href="/admin/mistakes">📒 間違いノートの確認へ ➡</Link></p>
         </header>
 

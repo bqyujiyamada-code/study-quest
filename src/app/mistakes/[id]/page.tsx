@@ -113,7 +113,7 @@ export default function MistakeDetailPage() {
           {m.reviewStatus === "approved" && m.explanation ? (
             <ExplanationView e={m.explanation} essay={isEssaySubject(m.subject)} />
           ) : (
-            <p style={{ color: "#64748b", fontSize: "0.9rem" }}>🔍 パパが確認中。もう少し待っててね。</p>
+            <p style={{ color: "#64748b", fontSize: "0.9rem" }}>🔍 お父さんが確認中。もう少し待っててね。</p>
           )}
         </>
       )}

@@ -49,7 +49,7 @@ export function isMistakeKind(value: unknown): value is MistakeKind {
   return MISTAKE_KINDS.some((k) => k.id === value);
 }
 
-// Gemini が作る説明の形（パパが管理画面で直せる）
+// Gemini が作る説明の形（お父さんが管理画面で直せる）
 // 作文で大事なところ: 何が大事か・なぜ大事か・よい答えの例のどこでそうしているか
 export type MistakeKeyPoint = { title: string; why: string; inExample: string };
 
