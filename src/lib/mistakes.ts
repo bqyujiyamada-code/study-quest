@@ -24,6 +24,21 @@ export function getMistakeSubjectLabel(id: string, withEmoji = true) {
   return withEmoji ? `${subject.emoji} ${subject.label}` : subject.label;
 }
 
+// 受ける学校は2校だけ（選択式）。学校ごとに出す教科をしぼる
+// 札幌開成（市立の中等教育学校）は適性検査Ⅰ・Ⅱ、藤女子は普通の教科
+export const MISTAKE_SCHOOLS: { name: string; subjects: MistakeSubject[] }[] = [
+  { name: "札幌開成", subjects: ["tekisei1", "tekisei2"] },
+  { name: "藤女子", subjects: ["math", "japanese", "science", "society"] },
+];
+
+// 大問・小問はボタンで選ぶ
+export const DAIMON_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8];
+export const SHOMON_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8];
+
+export function formatQuestion(daimon: number, shomon: number | null) {
+  return shomon ? `大問${daimon} (${shomon})` : `大問${daimon}`;
+}
+
 // 作文のように答えが1つに決まらない教科（説明の見出しを「よい答えの例」などに変える）
 export function isEssaySubject(id: string) {
   return id === "tekisei2";

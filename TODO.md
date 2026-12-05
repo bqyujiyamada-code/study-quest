@@ -56,6 +56,7 @@
 
 ## 過去問の間違いノート（2026-12-05 追加）
 - 娘: `/mistakes`（一覧・教科/学校で絞り込み・種類ごとの数）、`/mistakes/new`（写真＋学校・年度・教科・大問・種類）、`/mistakes/[id]`（解き直し。⭕⭕で卒業）
+- 登録の学校は「札幌開成」「藤女子」の2択（MISTAKE_SCHOOLS）。開成は適性検査Ⅰ・Ⅱ、藤女子は4科目だけ出す。大問(1〜8)・小問(なし/(1)〜(8))はボタンで選ぶ
 - お父さん: `/admin/mistakes` でAIの説明を直して「OK」→ 娘の画面に出る。作り直し・削除（S3の写真も）
 - データは `study_quest-knowledge` に `cardId = mistake_…`（userId は KNOWLEDGE_USER_ID）、写真は S3 `mistakes/<cardId>/`。ナレッジの一覧は mistake_ を除く
 - 写真はブラウザで長い辺1600pxのJPEGに縮めてから送る（src/lib/resizeImage.ts）

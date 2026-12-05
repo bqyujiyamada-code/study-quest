@@ -1,10 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { createMistake, getMistakes } from "@/app/actions/mistakes";
-import { MISTAKE_KINDS, MISTAKE_SUBJECTS, type MistakeKind, type MistakeSubject } from "@/lib/mistakes";
+import { createMistake } from "@/app/actions/mistakes";
+import {
+  DAIMON_NUMBERS,
+  MISTAKE_KINDS,
+  MISTAKE_SCHOOLS,
+  SHOMON_NUMBERS,
+  formatQuestion,
+  getMistakeSubjectLabel,
+  type MistakeKind,
+  type MistakeSubject,
+} from "@/lib/mistakes";
 import { KNOWLEDGE_USER_ID } from "@/lib/user";
 import { resizeImage } from "@/lib/resizeImage";
 import { styles } from "../styles";
@@ -49,10 +58,10 @@ function PhotoPicker(props: { label: string; hint: string; files: File[]; onChan
 export default function NewMistakePage() {
   const router = useRouter();
   const [school, setSchool] = useState("");
-  const [schools, setSchools] = useState<string[]>([]);
   const [year, setYear] = useState(YEARS[1]);
-  const [subject, setSubject] = useState<MistakeSubject>("math");
-  const [question, setQuestion] = useState("");
+  const [subject, setSubject] = useState<MistakeSubject | "">("");
+  const [daimon, setDaimon] = useState<number | null>(null);
+  const [shomon, setShomon] = useState<number | null>(null);
   const [kind, setKind] = useState<MistakeKind | "">("");
   const [memo, setMemo] = useState("");
   const [problem, setProblem] = useState<File[]>([]);
@@ -60,17 +69,10 @@ export default function NewMistakePage() {
   const [answerKey, setAnswerKey] = useState<File[]>([]);
   const [status, setStatus] = useState("");
 
-  // 前に入れた学校を候補に出す
-  useEffect(() => {
-    getMistakes(KNOWLEDGE_USER_ID).then((res) => {
-      if (res.success && res.data) setSchools([...new Set(res.data.map((m) => m.school))]);
-    });
-  }, []);
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!school || !question || !kind || problem.length === 0) {
-      alert("学校・大問・間違いの種類・問題の写真を入れてね！");
+    if (!school || !subject || !daimon || !kind || problem.length === 0) {
+      alert("学校・教科・大問・間違いの種類・問題の写真を入れてね！");
       return;
     }
     try {
@@ -80,7 +82,7 @@ export default function NewMistakePage() {
       formData.append("school", school);
       formData.append("year", year);
       formData.append("subject", subject);
-      formData.append("question", question);
+      formData.append("question", formatQuestion(daimon, shomon));
       formData.append("kind", kind);
       formData.append("memo", memo);
       for (const f of problem) formData.append("problem", await resizeImage(f));
@@ -107,30 +109,68 @@ export default function NewMistakePage() {
       <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <div>
           <label style={styles.label}>学校</label>
-          <input list="school-list" value={school} onChange={(e) => setSchool(e.target.value)} placeholder="例：〇〇中学校 第1回" style={styles.input} />
-          <datalist id="school-list">
-            {schools.map((s) => <option key={s} value={s} />)}
-          </datalist>
+          <div style={{ display: "flex", gap: 8 }}>
+            {MISTAKE_SCHOOLS.map((s) => (
+              <button
+                key={s.name}
+                type="button"
+                onClick={() => {
+                  setSchool(s.name);
+                  // 学校を変えたら、その学校に無い教科は選び直し（1つしかなければ自動で選ぶ）
+                  if (!subject || !s.subjects.includes(subject)) setSubject(s.subjects.length === 1 ? s.subjects[0] : "");
+                }}
+                style={{ ...styles.chip, flex: 1, padding: 12, fontSize: "1rem", ...(school === s.name ? styles.chipOn : {}) }}
+              >
+                {s.name}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div style={{ display: "flex", gap: 12 }}>
-          <div style={{ flex: 1 }}>
-            <label style={styles.label}>年度</label>
-            <select value={year} onChange={(e) => setYear(e.target.value)} style={styles.input}>
-              {YEARS.map((y) => <option key={y} value={y}>{y}</option>)}
-            </select>
-          </div>
-          <div style={{ flex: 1 }}>
+        {school && (
+          <div>
             <label style={styles.label}>教科</label>
-            <select value={subject} onChange={(e) => setSubject(e.target.value as MistakeSubject)} style={styles.input}>
-              {MISTAKE_SUBJECTS.map((s) => <option key={s.id} value={s.id}>{s.emoji} {s.label}</option>)}
-            </select>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              {MISTAKE_SCHOOLS.find((s) => s.name === school)?.subjects.map((id) => (
+                <button key={id} type="button" onClick={() => setSubject(id)} style={{ ...styles.chip, ...(subject === id ? styles.chipOn : {}) }}>
+                  {getMistakeSubjectLabel(id)}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div>
+          <label style={styles.label}>年度</label>
+          <select value={year} onChange={(e) => setYear(e.target.value)} style={styles.input}>
+            {YEARS.map((y) => <option key={y} value={y}>{y}</option>)}
+          </select>
+        </div>
+
+        <div>
+          <label style={styles.label}>大問</label>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            {DAIMON_NUMBERS.map((n) => (
+              <button key={n} type="button" onClick={() => setDaimon(n)} style={{ ...styles.chip, minWidth: 48, ...(daimon === n ? styles.chipOn : {}) }}>
+                {n}
+              </button>
+            ))}
           </div>
         </div>
 
         <div>
-          <label style={styles.label}>大問・小問</label>
-          <input value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="例：大問3 (2)、適性なら 大問1 (3) など" style={styles.input} />
+          <label style={styles.label}>小問</label>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <button type="button" onClick={() => setShomon(null)} style={{ ...styles.chip, ...(shomon === null ? styles.chipOn : {}) }}>
+              なし
+            </button>
+            {SHOMON_NUMBERS.map((n) => (
+              <button key={n} type="button" onClick={() => setShomon(n)} style={{ ...styles.chip, minWidth: 48, ...(shomon === n ? styles.chipOn : {}) }}>
+                ({n})
+              </button>
+            ))}
+          </div>
+          {daimon && <p style={{ ...styles.hint, marginTop: 6 }}>→ {formatQuestion(daimon, shomon)}</p>}
         </div>
 
         <div>
