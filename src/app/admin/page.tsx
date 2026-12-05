@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { getUnpaidLogs, executeSettlement, getAllStudyLogs } from "@/app/actions/study";
 import { STUDY_SUBJECT_COLORS } from "@/lib/subjects";
 import { STUDY_USER_ID } from "@/lib/user";
@@ -60,6 +61,7 @@ export default function AdminPage() {
         <header className="admin-header">
           <h1>管理者ダッシュボード</h1>
           <p>パパ専用：お勉強の承認と精算</p>
+          <p><Link href="/admin/mistakes">📒 間違いノートの確認へ ➡</Link></p>
         </header>
 
         {/* --- セクション1: 未精算の精算 --- */}

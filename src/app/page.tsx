@@ -142,6 +142,9 @@ export default function Home() {
           <Link href="/history" className="history-nav-link">
               📜 これまでの冒険のあしあとを見る ➡
           </Link>
+          <Link href="/mistakes" className="history-nav-link">
+              📒 過去問の間違いノート ➡
+          </Link>
         </div>
 
         <div className="game-card">

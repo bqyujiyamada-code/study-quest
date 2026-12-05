@@ -4,6 +4,7 @@ import { PutCommand, QueryCommand, DeleteCommand, GetCommand } from "@aws-sdk/li
 import { PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { db as docClient } from "@/lib/db";
 import { s3 as s3Client, S3_BUCKET_NAME as BUCKET_NAME, CLOUDFRONT_DOMAIN } from "@/lib/s3";
+import { MISTAKE_ID_PREFIX } from "@/lib/mistakes";
 
 const TABLE_NAME = "study_quest-knowledge";
 
@@ -111,7 +112,8 @@ export async function getKnowledgeCards(userId: string, subjectTag?: string) {
     const data = await docClient.send(new QueryCommand(queryParams));
 
     // 作成日時の新しい順（降順）にソート
-    const sortedItems = (data.Items || []).sort(
+    // 同じ表に入っている過去問の間違い（cardId が mistake_ で始まる）は除く
+    const sortedItems = (data.Items || []).filter((item) => !String(item.cardId).startsWith(MISTAKE_ID_PREFIX)).sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
 

@@ -54,6 +54,13 @@
 - リポジトリにgit identityが未設定だったため、schedule-share/mahjong-appと同じ`bqyujiyamada-code` / `bqyujiyamada-code@users.noreply.github.com`をこのリポジトリのローカル設定として追加（`--global`ではなくリポジトリ単位）
 - Next.jsのApp Routerは`_`始まりのディレクトリ名（例: `src/app/api/_debug-test`）を「private folder」としてルーティング対象外にする点に注意（検証用ルートを作る際にハマった。`debugtest9f2a1`のような通し番号名で回避）
 
+## 過去問の間違いノート（2026-12-05 追加）
+- 娘: `/mistakes`（一覧・教科/学校で絞り込み・種類ごとの数）、`/mistakes/new`（写真＋学校・年度・教科・大問・種類）、`/mistakes/[id]`（解き直し。⭕⭕で卒業）
+- パパ: `/admin/mistakes` でAIの説明を直して「OK」→ 娘の画面に出る。作り直し・削除（S3の写真も）
+- データは `study_quest-knowledge` に `cardId = mistake_…`（userId は KNOWLEDGE_USER_ID）、写真は S3 `mistakes/<cardId>/`。ナレッジの一覧は mistake_ を除く
+- 写真はブラウザで長い辺1600pxのJPEGに縮めてから送る（src/lib/resizeImage.ts）
+- 説明は Gemini（gemini-3-flash-preview）が写真から作る。正解・解説の写真があればそれに沿う
+
 ## 次に着手すべきこと
 
 ### 動作確認
