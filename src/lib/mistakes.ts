@@ -50,12 +50,17 @@ export function isMistakeKind(value: unknown): value is MistakeKind {
 }
 
 // Gemini が作る説明の形（パパが管理画面で直せる）
+// 作文で大事なところ: 何が大事か・なぜ大事か・よい答えの例のどこでそうしているか
+export type MistakeKeyPoint = { title: string; why: string; inExample: string };
+
 export type MistakeExplanation = {
   problemSummary: string; // 写真から読み取った問題の要約
   correctAnswer: string; // 正しい答え
   cause: string; // なぜ間違えたか
   steps: string[]; // 正しい解き方の手順
-  point: string; // 次に同じ型が出たときの合言葉
+  point: string; // 次に同じ型が出たときに最初にやること（1文）
+  phrase?: string; // 覚えやすい一節（五七五。「上五　中七　下五」を全角スペースで区切る）
+  keyPoints?: MistakeKeyPoint[]; // 作文だけ: 採点で大事なところ
 };
 
 export type MistakeAttempt = { date: string; solved: boolean };

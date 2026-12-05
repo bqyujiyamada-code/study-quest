@@ -23,6 +23,9 @@ function MistakeCard({ m }: { m: Mistake }) {
       </div>
       <div style={{ fontWeight: "bold", fontSize: "1.05rem", margin: "6px 0 4px" }}>{m.question}</div>
       <div style={{ fontSize: "0.82rem" }}>{getMistakeKindLabel(m.kind)}</div>
+      {m.reviewStatus === "approved" && m.explanation?.phrase && (
+        <div style={{ marginTop: 6, fontSize: "0.85rem", color: "#4338ca" }}>🎵 {m.explanation.phrase}</div>
+      )}
     </Link>
   );
 }

@@ -88,7 +88,8 @@ async function explainWithGemini(params: {
   const essayRule = essay
     ? `
 - これは自分の考えを書く作文の問題で、答えは1つに決まらない。「正しい答え」ではなく、問題の条件（字数・段落・立場など）を満たした「よい答えの例」を1つ書く
-- 本人の答えがあれば、条件を守れているか・理由や具体例があるか・問いに答えているか、の観点で足りなかったところを具体的に書く。良かったところも1つ添える`
+- 本人の答えがあれば、条件を守れているか・理由や具体例があるか・問いに答えているか、の観点で足りなかったところを具体的に書く。良かったところも1つ添える
+- "keyPoints" に、この作文で採点されるときに大事なところを3〜4つ、大事な順に挙げる。それぞれ「何が大事か(title)」「なぜ大事か。採点する人が何を見ているか(why、2文ほど)」「よい答えの例のどの文でそうしているか。例から「」で引用する(inExample)」を書く。問題文の条件（字数・段落・立場・配慮など）は必ず1つ以上入れる`
     : tekisei
       ? `
 - 資料・表・グラフ・会話文のどこから読み取れるかを、解き方の手順の中で必ず示す
@@ -107,6 +108,7 @@ ${params.memo ? `本人のひとこと: ${params.memo}\n` : ""}
 - 写真から読み取れないこと・自信のないことは推測で埋めず、「写真から読み取れませんでした」と書く
 - 【正解・解説】の写真があるときは、その答えと考え方からはみ出さない
 - 本人に語りかける、やさしい口調。式や数値は省略しない
+- "phrase" は、この問題でいちばん大事な考え方を、口ずさめる五七五（5音・7音・5音）にした一節。「上五　中七　下五」のように全角スペースで区切る。音は ひらがなにして数える（「きゃ」などの小さい字は前の字と合わせて1音、「っ」「ー」「ん」は1音）。書く前に3つの句の音を数え、5・7・5 になっているか確かめる。字余りは1音まで。標語のように短く、この問題の核心が入っていること。ふつうの文と同じく漢字かな交じりで書く（小6で習う漢字まで）。下の例をまねせず、この問題に合わせて作る
 - 本人の答えの写真があれば、どこでつまずいたかを具体的に指摘する${essayRule}
 
 # 出力（このJSONだけ）
@@ -115,7 +117,9 @@ ${params.memo ? `本人のひとこと: ${params.memo}\n` : ""}
   "correctAnswer": "${essay ? "よい答えの例（条件を満たした作文の例）" : "正しい答え"}",
   "cause": "${essay ? "足りなかったところと良かったところ（2〜4文）" : "なぜ間違えたか（本人の答えから分かることを具体的に、2〜3文）"}",
   "steps": ${essay ? '["書き方の手順1（例: 問いと条件を確かめる）", "手順2", "..."]' : '["正しい解き方の手順1（式も）", "手順2", "..."]'},
-  "point": "次に同じ型の問題が出たときに思い出す合言葉（1文）",
+  "phrase": "五七五の一節（例: 割合は　くらべる量を　もとで割る）",
+  "point": "次に同じ型の問題が出たとき、最初にやること（1文）",${essay ? `
+  "keyPoints": [{"title": "大事なところ", "why": "なぜ大事か（採点で見られること）", "inExample": "よい答えの例の「…」の文"}],` : ""}
   "kind": "写真から考えた間違いの種類。次のidのどれか1つ: ${kindList}"
 }`;
 
@@ -156,8 +160,20 @@ ${params.memo ? `本人のひとこと: ${params.memo}\n` : ""}
     cause: String(parsed.cause ?? ""),
     steps: Array.isArray(parsed.steps) ? parsed.steps.map(String) : [],
     point: String(parsed.point ?? ""),
+    phrase: parsed.phrase ? String(parsed.phrase) : undefined,
+    keyPoints: Array.isArray(parsed.keyPoints)
+      ? parsed.keyPoints.map((k: Record<string, unknown>) => ({
+          title: String(k?.title ?? ""),
+          why: String(k?.why ?? ""),
+          inExample: String(k?.inExample ?? ""),
+        }))
+      : undefined,
   };
-  return { explanation, aiKind: isMistakeKind(parsed.kind) ? parsed.kind : undefined };
+  // 空の項目（undefined）は DynamoDB に入れられないので落とす
+  return {
+    explanation: JSON.parse(JSON.stringify(explanation)) as MistakeExplanation,
+    aiKind: isMistakeKind(parsed.kind) ? parsed.kind : undefined,
+  };
 }
 
 /**

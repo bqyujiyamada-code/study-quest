@@ -3,11 +3,23 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { deleteMistake, getMistakes, regenerateExplanation, reviewMistake } from "@/app/actions/mistakes";
-import { MISTAKE_KINDS, getMistakeKindLabel, getMistakeSubjectLabel, isEssaySubject, type Mistake, type MistakeExplanation, type MistakeKind } from "@/lib/mistakes";
+import { MISTAKE_KINDS, getMistakeKindLabel, getMistakeSubjectLabel, isEssaySubject, type Mistake, type MistakeExplanation, type MistakeKeyPoint, type MistakeKind } from "@/lib/mistakes";
 import { KNOWLEDGE_USER_ID } from "@/lib/user";
 import { styles } from "@/app/mistakes/styles";
 
-const EMPTY: MistakeExplanation = { problemSummary: "", correctAnswer: "", cause: "", steps: [], point: "" };
+const EMPTY: MistakeExplanation = { problemSummary: "", correctAnswer: "", cause: "", steps: [], point: "", phrase: "" };
+
+type TextKey = "problemSummary" | "correctAnswer" | "cause" | "point" | "phrase";
+
+// 作文の「ここが大事」を編集用の文字にする（1つの項目 = 3行、項目の間は空行）
+const keyPointsToText = (ks: MistakeKeyPoint[] = []) =>
+  ks.map((k) => `${k.title}\n${k.why}\n${k.inExample}`).join("\n\n");
+const textToKeyPoints = (text: string): MistakeKeyPoint[] =>
+  text
+    .split(/\n\s*\n/)
+    .map((block) => block.split("\n").map((l) => l.trim()).filter(Boolean))
+    .filter((lines) => lines.length > 0)
+    .map(([title = "", why = "", ...rest]) => ({ title, why, inExample: rest.join(" ") }));
 
 function Thumbs({ title, urls }: { title: string; urls: string[] }) {
   if (urls.length === 0) return null;
@@ -29,21 +41,24 @@ function Thumbs({ title, urls }: { title: string; urls: string[] }) {
 function Editor({ m, onDone }: { m: Mistake; onDone: () => void }) {
   const [e, setE] = useState<MistakeExplanation>(m.explanation ?? EMPTY);
   const [stepsText, setStepsText] = useState((m.explanation?.steps ?? []).join("\n"));
+  const [keyPointsText, setKeyPointsText] = useState(keyPointsToText(m.explanation?.keyPoints));
   const [kind, setKind] = useState<MistakeKind>(m.kind);
   const [busy, setBusy] = useState("");
   const essay = isEssaySubject(m.subject);
 
-  const field = (key: keyof Omit<MistakeExplanation, "steps">, label: string, rows = 3) => (
+  const field = (key: TextKey, label: string, rows = 3) => (
     <div>
       <label style={styles.label}>{label}</label>
-      <textarea rows={rows} value={e[key]} onChange={(ev) => setE({ ...e, [key]: ev.target.value })} style={styles.input} />
+      <textarea rows={rows} value={e[key] ?? ""} onChange={(ev) => setE({ ...e, [key]: ev.target.value })} style={styles.input} />
     </div>
   );
 
   const save = async (approve: boolean) => {
     setBusy(approve ? "公開中..." : "保存中...");
     const steps = stepsText.split("\n").map((s) => s.trim()).filter(Boolean);
-    const res = await reviewMistake(KNOWLEDGE_USER_ID, m.cardId, { explanation: { ...e, steps }, kind, approve });
+    const explanation: MistakeExplanation = { ...e, steps };
+    if (essay) explanation.keyPoints = textToKeyPoints(keyPointsText);
+    const res = await reviewMistake(KNOWLEDGE_USER_ID, m.cardId, { explanation, kind, approve });
     setBusy("");
     if (!res.success) return alert(res.error);
     onDone();
@@ -84,6 +99,7 @@ function Editor({ m, onDone }: { m: Mistake; onDone: () => void }) {
           <div style={styles.hint}>本人の選択: {getMistakeKindLabel(m.kind)} / AIの見立て: {getMistakeKindLabel(m.aiKind)}</div>
         )}
       </div>
+      {field("phrase", "覚えやすい一節（五七五）", 1)}
       {field("problemSummary", "どんな問題？")}
       {field("correctAnswer", essay ? "よい答えの例" : "正しい答え", essay ? 6 : 2)}
       {field("cause", essay ? "足りなかったところ" : "どこで間違えた？")}
@@ -91,6 +107,12 @@ function Editor({ m, onDone }: { m: Mistake; onDone: () => void }) {
         <label style={styles.label}>{essay ? "書き方の手順" : "正しい解き方"}（1行に1手順）</label>
         <textarea rows={8} value={stepsText} onChange={(ev) => setStepsText(ev.target.value)} style={styles.input} />
       </div>
+      {essay && (
+        <div>
+          <label style={styles.label}>ここが大事（1つにつき3行: 何が大事か / なぜ大事か / 例のどこ。項目の間は空行）</label>
+          <textarea rows={12} value={keyPointsText} onChange={(ev) => setKeyPointsText(ev.target.value)} style={styles.input} />
+        </div>
+      )}
       {field("point", "次に出たらこれ！", 2)}
 
       {busy ? (
