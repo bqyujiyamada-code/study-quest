@@ -4,8 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { getMistake, recordAttempt } from "@/app/actions/mistakes";
-import { getKnowledgeSubjectLabel } from "@/lib/subjects";
-import { GRADUATE_STREAK, getMistakeKindLabel, type Mistake } from "@/lib/mistakes";
+import { GRADUATE_STREAK, getMistakeKindLabel, getMistakeSubjectLabel, isEssaySubject, type Mistake } from "@/lib/mistakes";
 import { KNOWLEDGE_USER_ID } from "@/lib/user";
 import { styles } from "../styles";
 import { ExplanationView } from "../ExplanationView";
@@ -67,7 +66,7 @@ export default function MistakeDetailPage() {
     <div style={styles.page}>
       <Link href="/mistakes" style={styles.back}>← 間違いノートへ</Link>
       <div style={{ fontSize: "0.85rem", color: "#64748b" }}>
-        {getKnowledgeSubjectLabel(m.subject)}・{m.school} {m.year}
+        {getMistakeSubjectLabel(m.subject)}・{m.school} {m.year}
       </div>
       <h1 style={{ ...styles.h1, textAlign: "left", margin: "4px 0 6px" }}>{m.question}</h1>
       <div style={{ fontSize: "0.85rem", marginBottom: 4 }}>
@@ -82,7 +81,7 @@ export default function MistakeDetailPage() {
 
       {!revealed && (
         <div style={{ marginTop: 16 }}>
-          <p style={{ fontSize: "0.9rem", textAlign: "center" }}>ノートにもう一度解いてみよう。解けたかな？</p>
+          <p style={{ fontSize: "0.9rem", textAlign: "center" }}>{isEssaySubject(m.subject) ? "ノートにもう一度書いてみよう。前よりよく書けたかな？" : "ノートにもう一度解いてみよう。解けたかな？"}</p>
           <div style={{ display: "flex", gap: 10 }}>
             <button disabled={saving} onClick={() => record(true)} style={{ ...styles.primary, background: "#16a34a" }}>⭕ 解けた</button>
             <button disabled={saving} onClick={() => record(false)} style={{ ...styles.primary, background: "#dc2626" }}>❌ まだ</button>
@@ -112,7 +111,7 @@ export default function MistakeDetailPage() {
 
           <h2 style={styles.section}>AI先生の説明</h2>
           {m.reviewStatus === "approved" && m.explanation ? (
-            <ExplanationView e={m.explanation} />
+            <ExplanationView e={m.explanation} essay={isEssaySubject(m.subject)} />
           ) : (
             <p style={{ color: "#64748b", fontSize: "0.9rem" }}>🔍 パパが確認中。もう少し待っててね。</p>
           )}

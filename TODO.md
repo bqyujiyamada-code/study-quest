@@ -60,6 +60,8 @@
 - データは `study_quest-knowledge` に `cardId = mistake_…`（userId は KNOWLEDGE_USER_ID）、写真は S3 `mistakes/<cardId>/`。ナレッジの一覧は mistake_ を除く
 - 写真はブラウザで長い辺1600pxのJPEGに縮めてから送る（src/lib/resizeImage.ts）
 - 説明は Gemini（gemini-3-flash-preview）が写真から作る。正解・解説の写真があればそれに沿う
+- 教科は4科目＋「適性検査Ⅰ」「適性検査Ⅱ」（札幌開成の一次検査はⅠ・Ⅱの2つ、2027年度実施要項で確認）。Ⅱは作文扱いで「よい答えの例・足りなかったところ・書き方の手順」を出す。藤女子は普通の教科
+- Gemini の混み合い（503など）は2回まで自動でやり直す。それでも失敗したら写真だけ保存し、/admin/mistakes の「AIで作り直す」で作る
 
 ## 次に着手すべきこと
 

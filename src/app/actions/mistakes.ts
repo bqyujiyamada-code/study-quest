@@ -5,15 +5,18 @@ import { DeleteObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { db } from "@/lib/db";
 import { s3, S3_BUCKET_NAME, CLOUDFRONT_DOMAIN } from "@/lib/s3";
-import { getKnowledgeSubjectLabel, KNOWLEDGE_SUBJECTS, type SubjectType } from "@/lib/subjects";
 import {
   MISTAKE_ID_PREFIX,
   MISTAKE_KINDS,
+  getMistakeSubjectLabel,
+  isEssaySubject,
   isGraduated,
+  isMistakeSubject,
   isMistakeKind,
   type Mistake,
   type MistakeExplanation,
   type MistakeKind,
+  type MistakeSubject,
 } from "@/lib/mistakes";
 
 const TABLE_NAME = "study_quest-knowledge";
@@ -57,7 +60,7 @@ async function fetchImages(urls: string[]): Promise<ImageInput[]> {
  * 写真から間違いの説明を作る（パパが確かめるまでは娘には見せない下書き）
  */
 async function explainWithGemini(params: {
-  subject: SubjectType;
+  subject: MistakeSubject;
   school: string;
   year: string;
   question: string;
@@ -73,11 +76,25 @@ async function explainWithGemini(params: {
     generationConfig: { responseMimeType: "application/json" },
   });
 
-  const subjectName = getKnowledgeSubjectLabel(params.subject, false);
+  const subjectName = getMistakeSubjectLabel(params.subject, false);
+  const essay = isEssaySubject(params.subject);
+  const tekisei = params.subject === "tekisei1" || params.subject === "tekisei2";
   const kindLabel = MISTAKE_KINDS.find((k) => k.id === params.kind)?.label ?? "";
   const kindList = MISTAKE_KINDS.map((k) => `${k.id}（${k.label}）`).join(" / ");
 
-  const prompt = `あなたは中学受験の【${subjectName}】を教える、教え方の上手な先生です。
+  const role = tekisei
+    ? `あなたは公立中高一貫校の【${subjectName}】の対策を教える、教え方の上手な先生です。適性検査は教科をまたいで、資料や会話文を読み取り、筋道を立てて考え、自分の言葉で書く力を見る試験です。`
+    : `あなたは中学受験の【${subjectName}】を教える、教え方の上手な先生です。`;
+  const essayRule = essay
+    ? `
+- これは自分の考えを書く作文の問題で、答えは1つに決まらない。「正しい答え」ではなく、問題の条件（字数・段落・立場など）を満たした「よい答えの例」を1つ書く
+- 本人の答えがあれば、条件を守れているか・理由や具体例があるか・問いに答えているか、の観点で足りなかったところを具体的に書く。良かったところも1つ添える`
+    : tekisei
+      ? `
+- 資料・表・グラフ・会話文のどこから読み取れるかを、解き方の手順の中で必ず示す
+- 記述の設問は、採点で見られそうな要素（入れるべき言葉・条件）を挙げる`
+      : "";
+  const prompt = `${role}
 小学6年生の女の子が、${params.school} ${params.year} の過去問の「${params.question}」を間違えました。
 本人が選んだ間違いの種類: ${kindLabel}
 ${params.memo ? `本人のひとこと: ${params.memo}\n` : ""}
@@ -90,14 +107,14 @@ ${params.memo ? `本人のひとこと: ${params.memo}\n` : ""}
 - 写真から読み取れないこと・自信のないことは推測で埋めず、「写真から読み取れませんでした」と書く
 - 【正解・解説】の写真があるときは、その答えと考え方からはみ出さない
 - 本人に語りかける、やさしい口調。式や数値は省略しない
-- 本人の答えの写真があれば、どこでつまずいたかを具体的に指摘する
+- 本人の答えの写真があれば、どこでつまずいたかを具体的に指摘する${essayRule}
 
 # 出力（このJSONだけ）
 {
   "problemSummary": "写真から読み取った問題の要点（2〜3文）",
-  "correctAnswer": "正しい答え",
-  "cause": "なぜ間違えたか（本人の答えから分かることを具体的に、2〜3文）",
-  "steps": ["正しい解き方の手順1（式も）", "手順2", "..."],
+  "correctAnswer": "${essay ? "よい答えの例（条件を満たした作文の例）" : "正しい答え"}",
+  "cause": "${essay ? "足りなかったところと良かったところ（2〜4文）" : "なぜ間違えたか（本人の答えから分かることを具体的に、2〜3文）"}",
+  "steps": ${essay ? '["書き方の手順1（例: 問いと条件を確かめる）", "手順2", "..."]' : '["正しい解き方の手順1（式も）", "手順2", "..."]'},
   "point": "次に同じ型の問題が出たときに思い出す合言葉（1文）",
   "kind": "写真から考えた間違いの種類。次のidのどれか1つ: ${kindList}"
 }`;
@@ -108,12 +125,24 @@ ${params.memo ? `本人のひとこと: ${params.memo}\n` : ""}
       { inlineData: { data: img.buffer.toString("base64"), mimeType: img.mimeType } },
     ]);
 
-  const result = await model.generateContent([
+  const parts = [
     { text: prompt },
     ...toPart("問題", params.problem),
     ...toPart("本人の答え", params.myAnswer),
     ...toPart("正解・解説", params.answerKey),
-  ]);
+  ];
+  // 混み合い（503）・一時的な失敗は少し待って2回までやり直す
+  let result;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      result = await model.generateContent(parts);
+      break;
+    } catch (e) {
+      const msg = String((e as Error)?.message ?? "");
+      if (attempt >= 2 || !/503|429|overloaded|high demand|unavailable/i.test(msg)) throw e;
+      await new Promise((r) => setTimeout(r, 4000 * (attempt + 1)));
+    }
+  }
 
   let text = result.response.text().replace(/```json|```/g, "");
   const first = text.indexOf("{");
@@ -139,7 +168,7 @@ export async function createMistake(formData: FormData): Promise<Result<{ cardId
     const userId = String(formData.get("userId") ?? "");
     const school = String(formData.get("school") ?? "").trim();
     const year = String(formData.get("year") ?? "").trim();
-    const subject = String(formData.get("subject") ?? "") as SubjectType;
+    const subject = String(formData.get("subject") ?? "");
     const question = String(formData.get("question") ?? "").trim();
     const kind = String(formData.get("kind") ?? "");
     const memo = String(formData.get("memo") ?? "").trim();
@@ -148,7 +177,7 @@ export async function createMistake(formData: FormData): Promise<Result<{ cardId
     const answerKeyFiles = formData.getAll("answerKey") as File[];
 
     if (!userId || !school || !year || !question) return { success: false, error: "学校・年度・大問を入れてね。" };
-    if (!KNOWLEDGE_SUBJECTS.some((s) => s.id === subject)) return { success: false, error: "教科を選んでね。" };
+    if (!isMistakeSubject(subject)) return { success: false, error: "教科を選んでね。" };
     if (!isMistakeKind(kind)) return { success: false, error: "間違いの種類を選んでね。" };
     if (!problemFiles.some((f) => f && f.size > 0)) return { success: false, error: "問題の写真を1枚以上えらんでね。" };
 

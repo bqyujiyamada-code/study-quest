@@ -4,8 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createMistake, getMistakes } from "@/app/actions/mistakes";
-import { KNOWLEDGE_SUBJECTS, type SubjectType } from "@/lib/subjects";
-import { MISTAKE_KINDS, type MistakeKind } from "@/lib/mistakes";
+import { MISTAKE_KINDS, MISTAKE_SUBJECTS, type MistakeKind, type MistakeSubject } from "@/lib/mistakes";
 import { KNOWLEDGE_USER_ID } from "@/lib/user";
 import { resizeImage } from "@/lib/resizeImage";
 import { styles } from "../styles";
@@ -52,7 +51,7 @@ export default function NewMistakePage() {
   const [school, setSchool] = useState("");
   const [schools, setSchools] = useState<string[]>([]);
   const [year, setYear] = useState(YEARS[1]);
-  const [subject, setSubject] = useState<SubjectType>("math");
+  const [subject, setSubject] = useState<MistakeSubject>("math");
   const [question, setQuestion] = useState("");
   const [kind, setKind] = useState<MistakeKind | "">("");
   const [memo, setMemo] = useState("");
@@ -123,15 +122,15 @@ export default function NewMistakePage() {
           </div>
           <div style={{ flex: 1 }}>
             <label style={styles.label}>教科</label>
-            <select value={subject} onChange={(e) => setSubject(e.target.value as SubjectType)} style={styles.input}>
-              {KNOWLEDGE_SUBJECTS.map((s) => <option key={s.id} value={s.id}>{s.emoji} {s.label}</option>)}
+            <select value={subject} onChange={(e) => setSubject(e.target.value as MistakeSubject)} style={styles.input}>
+              {MISTAKE_SUBJECTS.map((s) => <option key={s.id} value={s.id}>{s.emoji} {s.label}</option>)}
             </select>
           </div>
         </div>
 
         <div>
           <label style={styles.label}>大問・小問</label>
-          <input value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="例：大問3 (2)" style={styles.input} />
+          <input value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="例：大問3 (2)、適性なら 大問1 (3) など" style={styles.input} />
         </div>
 
         <div>

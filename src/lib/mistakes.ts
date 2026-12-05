@@ -1,8 +1,33 @@
 // 過去問の間違いノート（/mistakes・/admin/mistakes）で使う定義
 // データはナレッジと同じ表 study_quest-knowledge に、cardId の頭文字 mistake_ で入れる
-import type { SubjectType } from "@/lib/subjects";
+import { KNOWLEDGE_SUBJECTS } from "@/lib/subjects";
 
 export const MISTAKE_ID_PREFIX = "mistake_";
+
+// 教科: ナレッジの4科目＋公立中高一貫校（札幌開成）の適性検査Ⅰ・Ⅱ
+// 開成の一次検査は適性検査Ⅰ・Ⅱの2つ（2027年度 実施要項）。Ⅱは自分の考えを書く作文寄り
+export const MISTAKE_SUBJECTS = [
+  ...KNOWLEDGE_SUBJECTS,
+  { id: "tekisei1", label: "適性検査Ⅰ", emoji: "🧩" },
+  { id: "tekisei2", label: "適性検査Ⅱ", emoji: "✍️" },
+] as const;
+
+export type MistakeSubject = (typeof MISTAKE_SUBJECTS)[number]["id"];
+
+export function isMistakeSubject(value: unknown): value is MistakeSubject {
+  return MISTAKE_SUBJECTS.some((s) => s.id === value);
+}
+
+export function getMistakeSubjectLabel(id: string, withEmoji = true) {
+  const subject = MISTAKE_SUBJECTS.find((s) => s.id === id);
+  if (!subject) return "";
+  return withEmoji ? `${subject.emoji} ${subject.label}` : subject.label;
+}
+
+// 作文のように答えが1つに決まらない教科（説明の見出しを「よい答えの例」などに変える）
+export function isEssaySubject(id: string) {
+  return id === "tekisei2";
+}
 
 export const MISTAKE_KINDS = [
   { id: "calc", label: "計算ミス", emoji: "🔢" },
@@ -40,7 +65,7 @@ export type Mistake = {
   cardId: string;
   school: string;
   year: string;
-  subject: SubjectType;
+  subject: MistakeSubject;
   question: string; // 大問・小問（例: 大問3(2)）
   kind: MistakeKind;
   memo?: string; // 娘のひとこと（任意）

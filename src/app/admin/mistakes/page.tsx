@@ -3,8 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { deleteMistake, getMistakes, regenerateExplanation, reviewMistake } from "@/app/actions/mistakes";
-import { getKnowledgeSubjectLabel } from "@/lib/subjects";
-import { MISTAKE_KINDS, getMistakeKindLabel, type Mistake, type MistakeExplanation, type MistakeKind } from "@/lib/mistakes";
+import { MISTAKE_KINDS, getMistakeKindLabel, getMistakeSubjectLabel, isEssaySubject, type Mistake, type MistakeExplanation, type MistakeKind } from "@/lib/mistakes";
 import { KNOWLEDGE_USER_ID } from "@/lib/user";
 import { styles } from "@/app/mistakes/styles";
 
@@ -32,6 +31,7 @@ function Editor({ m, onDone }: { m: Mistake; onDone: () => void }) {
   const [stepsText, setStepsText] = useState((m.explanation?.steps ?? []).join("\n"));
   const [kind, setKind] = useState<MistakeKind>(m.kind);
   const [busy, setBusy] = useState("");
+  const essay = isEssaySubject(m.subject);
 
   const field = (key: keyof Omit<MistakeExplanation, "steps">, label: string, rows = 3) => (
     <div>
@@ -85,10 +85,10 @@ function Editor({ m, onDone }: { m: Mistake; onDone: () => void }) {
         )}
       </div>
       {field("problemSummary", "どんな問題？")}
-      {field("correctAnswer", "正しい答え", 2)}
-      {field("cause", "どこで間違えた？")}
+      {field("correctAnswer", essay ? "よい答えの例" : "正しい答え", essay ? 6 : 2)}
+      {field("cause", essay ? "足りなかったところ" : "どこで間違えた？")}
       <div>
-        <label style={styles.label}>正しい解き方（1行に1手順）</label>
+        <label style={styles.label}>{essay ? "書き方の手順" : "正しい解き方"}（1行に1手順）</label>
         <textarea rows={8} value={stepsText} onChange={(ev) => setStepsText(ev.target.value)} style={styles.input} />
       </div>
       {field("point", "次に出たらこれ！", 2)}
@@ -131,7 +131,7 @@ export default function AdminMistakesPage() {
         style={{ all: "unset", cursor: "pointer", display: "block", width: "100%" }}
       >
         <div style={{ fontSize: "0.8rem", color: "#64748b" }}>
-          {getKnowledgeSubjectLabel(m.subject)}・{m.school} {m.year}・{m.createdAt.slice(0, 10)}
+          {getMistakeSubjectLabel(m.subject)}・{m.school} {m.year}・{m.createdAt.slice(0, 10)}
         </div>
         <div style={{ fontWeight: "bold" }}>
           {m.question} <span style={{ fontWeight: "normal", fontSize: "0.82rem" }}>{getMistakeKindLabel(m.kind)}</span>

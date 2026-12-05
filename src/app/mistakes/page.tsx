@@ -3,8 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { getMistakes } from "@/app/actions/mistakes";
-import { KNOWLEDGE_SUBJECTS, getKnowledgeSubjectLabel, type SubjectType } from "@/lib/subjects";
-import { MISTAKE_KINDS, getMistakeKindLabel, reviewRank, type Mistake } from "@/lib/mistakes";
+import { MISTAKE_KINDS, MISTAKE_SUBJECTS, getMistakeKindLabel, getMistakeSubjectLabel, reviewRank, type Mistake, type MistakeSubject } from "@/lib/mistakes";
 import { KNOWLEDGE_USER_ID } from "@/lib/user";
 import { styles } from "./styles";
 
@@ -19,7 +18,7 @@ function MistakeCard({ m }: { m: Mistake }) {
   return (
     <Link href={`/mistakes/${m.cardId}`} style={styles.card}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: "0.8rem", color: "#64748b" }}>
-        <span>{getKnowledgeSubjectLabel(m.subject)}・{m.school} {m.year}</span>
+        <span>{getMistakeSubjectLabel(m.subject)}・{m.school} {m.year}</span>
         <span style={{ color: result.color, fontWeight: "bold" }}>{m.graduated ? "🎓 卒業" : result.text}</span>
       </div>
       <div style={{ fontWeight: "bold", fontSize: "1.05rem", margin: "6px 0 4px" }}>{m.question}</div>
@@ -32,7 +31,7 @@ export default function MistakesPage() {
   const [items, setItems] = useState<Mistake[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [subject, setSubject] = useState<SubjectType | "all">("all");
+  const [subject, setSubject] = useState<MistakeSubject | "all">("all");
   const [school, setSchool] = useState("all");
   const [showGraduated, setShowGraduated] = useState(false);
 
@@ -67,8 +66,8 @@ export default function MistakesPage() {
       </Link>
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 16 }}>
-        {[{ id: "all", label: "ぜんぶ", emoji: "" }, ...KNOWLEDGE_SUBJECTS].map((s) => (
-          <button key={s.id} onClick={() => setSubject(s.id as SubjectType | "all")} style={{ ...styles.chip, ...(subject === s.id ? styles.chipOn : {}) }}>
+        {[{ id: "all", label: "ぜんぶ", emoji: "" }, ...MISTAKE_SUBJECTS].map((s) => (
+          <button key={s.id} onClick={() => setSubject(s.id as MistakeSubject | "all")} style={{ ...styles.chip, ...(subject === s.id ? styles.chipOn : {}) }}>
             {s.emoji} {s.label}
           </button>
         ))}
