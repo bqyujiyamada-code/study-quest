@@ -2,7 +2,7 @@
 import "server-only";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { asksUntaughtKanji } from "@/lib/kyoikuKanji";
-import { cleanTypos, countChars, lengthPoints, type EssayAi, type Exam } from "@/lib/exams";
+import { cleanTypos, countChars, lengthPoints, type EssayAi, type Exam, type ExamQuestion } from "@/lib/exams";
 
 export type SheetPhoto = { data: Buffer; mimeType: string };
 
@@ -17,45 +17,68 @@ async function askJson(prompt: string, photos: SheetPhoto[]): Promise<Json> {
     generationConfig: { responseMimeType: "application/json" },
   });
   const parts = [{ text: prompt }, ...photos.map((p) => ({ inlineData: { data: p.data.toString("base64"), mimeType: p.mimeType } }))];
-  // 混み合い・一時的な失敗は、少し待って2回までやり直す
+  // 混み合い・一時的な失敗は少し待って、返事の形がこわれたときはすぐに、2回までやり直す
   for (let attempt = 0; ; attempt++) {
     try {
       const text = (await model.generateContent(parts)).response.text();
       return JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1))?.answers ?? {};
     } catch (e) {
+      if (e instanceof SyntaxError && attempt < 2) continue;
       if (isDailyLimit(e) || attempt >= 2 || !/503|429|overloaded|high demand|unavailable/i.test(String((e as Error)?.message))) throw e;
       await new Promise((r) => setTimeout(r, 20000 * (attempt + 1)));
     }
   }
 }
 
+// 写真から書き写すときの、ますのまとまりの名前（例: 1(1)、2(1)Aさん）
+const sheetIds = (q: ExamQuestion) => (q.essay?.parts ?? [""]).map((part) => q.id + part);
+
+// ますを1つの文につなぐ。印刷の◆と、まぎれこんだ半角のカンマは字ではないので除く
+const cellsText = (a: Record<string, unknown>) =>
+  (Array.isArray(a?.rows) ? a.rows : []).flat().map((c) => String(c ?? "")).join("").replace(/[\s◆,]/g, "");
+
 // 採点と一緒に読ませると、AI が誤字を正しい字に直して写してしまう。
 // そのため、意味を考えさせずに1ますずつ写すだけの読み取りを、先に別に行う
-async function readSheets(ids: string[], photos: SheetPhoto[]) {
+async function readSheets(questions: ExamQuestion[], photos: SheetPhoto[]) {
+  const ids = questions.flatMap(sheetIds);
+  const words = questions.filter((q) => q.essay?.word).map((q) => `- ますとは別に「${q.essay!.word}」のらんがある。そこに書いてある言葉や数字を、${sheetIds(q)[0]} の word に入れる\n`);
   const prompt = `写真は、小学生が解答用紙のます（横書き、1行15ます）に手書きした答案です。文章として読まず、ますの中の字の形だけを、左上から1ますずつ書き写してください。
 これは誤字を見つけるための作業です。答案には、まちがった漢字、ぬけた字、「は」と「わ」の取りちがえなどが入っていることがあります。正しい言葉に直して写すと、まちがいが見つからなくなります。
 - 漢字は、部首と右側の形をよく見て、似た字と見分ける
 - 空のますは "" にする。読めない字は "■" にする
 - 大問の番号は左上の四角、(1)(2) は左のらんにある。問題の番号は ${ids.join("、")}
-- 「言葉の例」のらんがあれば、そこに書いた言葉を word に入れる
-- 学校名・受検番号・名前は書き写さない
+${words.join("")}- この写真にない問題は、出力に入れない
+- 印刷された ◆ や字数の数字、学校名・受検番号・名前は書き写さない
 
 出力はこのJSONだけ:
 {"answers": {"問題の番号": {"word": "", "rows": [["1ます目", "2ます目", …15個], ["次の行", …]]}}}`;
-  const raw = await askJson(prompt, photos);
+  // 1枚ずつ読ませる。まとめて渡すより、誤字を直さずに写しやすい
+  const found: Json = {};
+  for (const raw of await Promise.all(photos.map((p) => askJson(prompt, [p])))) {
+    for (const [key, value] of Object.entries(raw)) {
+      const id = key.replace(/\s|^大問/g, "");
+      if (!found[id] || cellsText(value).length > cellsText(found[id]).length) found[id] = value;
+    }
+  }
   return Object.fromEntries(
     ids.map((id) => {
-      const a = raw[id] ?? raw[`大問${id}`] ?? {};
-      const rows = Array.isArray(a.rows) ? a.rows : [];
-      const text = rows.flat().map((c) => String(c ?? "")).join("").replace(/\s/g, "");
-      return [id, { text, word: String(a.word ?? "") }];
+      const a = found[id] ?? {};
+      return [id, { text: cellsText(a), word: String(a.word ?? "") }];
     }),
   );
 }
 
 export async function gradeEssays(exam: Exam, photos: SheetPhoto[]): Promise<Record<string, EssayAi>> {
   const questions = exam.questions.filter((q) => q.essay);
-  const sheets = await readSheets(questions.map((q) => q.id), photos);
+  const read = await readSheets(questions, photos);
+  const sheets = Object.fromEntries(
+    questions.map((q) => {
+      const texts = sheetIds(q).map((id) => read[id].text);
+      const parts = q.essay!.parts;
+      const text = parts && texts.some(Boolean) ? parts.map((part, i) => `${part}: ${texts[i] || "（なし）"}`).join("\n") : texts.join("");
+      return [q.id, { text, word: read[sheetIds(q)[0]].word, counts: texts.map(countChars) }];
+    }),
+  );
   const spec = questions
     .map((q) => {
       const rubric = q.essay!.rubric
@@ -94,12 +117,11 @@ ${spec}
   return Object.fromEntries(
     questions.map((q) => {
       const a = (raw[q.id] ?? raw[`大問${q.id}`] ?? {}) as { items?: Record<string, { points?: unknown; reason?: unknown }>; comment?: unknown; typos?: unknown };
-      const { text: answer, word } = sheets[q.id];
+      const { text: answer, word, counts } = sheets[q.id];
       const items: EssayAi["items"] = {};
       for (const r of q.essay!.rubric) {
         if (r.key === "length") {
-          const n = countChars(answer);
-          items.length = { points: lengthPoints(q.essay!, n), reason: `読み取った文では約${n}字。数えまちがいがあるので、写真のマスの印で確かめてください。` };
+          items.length = { points: lengthPoints(q.essay!, counts), reason: `読み取った文では${counts.map((n, i) => `${q.essay!.parts?.[i] ?? ""}約${n}字`).join("、")}。数えまちがいがあるので、写真のマスの印で確かめてください。` };
           continue;
         }
         const points = Number(a.items?.[r.key]?.points);

@@ -78,7 +78,7 @@ export function GradeForm({ examId, tryId, questions, ai, aiError, grades }: Pro
               <div style={{ padding: 10, borderRadius: 8, background: "#f8fafc", border: "1px solid #e2e8f0", fontSize: "0.92rem", lineHeight: 1.7 }}>
                 <div style={{ fontSize: "0.8rem", color: "#475569" }}>AIが読み取った答案（■は読めなかった字）</div>
                 {q.essay.word && <div>{q.essay.word}: {a.word || "（なし）"}</div>}
-                {a.text || "（読み取れませんでした）"}
+                <div style={{ whiteSpace: "pre-wrap" }}>{a.text || "（読み取れませんでした）"}</div>
               </div>
             )}
             {q.essay.rubric.map((r) => (
