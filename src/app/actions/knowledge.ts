@@ -4,9 +4,14 @@ import { PutCommand, QueryCommand, DeleteCommand, GetCommand } from "@aws-sdk/li
 import { PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { db as docClient } from "@/lib/db";
 import { s3 as s3Client, S3_BUCKET_NAME as BUCKET_NAME, CLOUDFRONT_DOMAIN } from "@/lib/s3";
+import { EXAM_ID_PREFIX, EXAM_TRY_PREFIX } from "@/lib/exams";
 import { MISTAKE_ID_PREFIX } from "@/lib/mistakes";
 
 const TABLE_NAME = "study_quest-knowledge";
+
+// 同じ表に入っている、鍵つきのデータ（間違いノート・過去問・解いた記録）。ここからは見せない・消さない
+const isLockedItem = (cardId: unknown) =>
+  [MISTAKE_ID_PREFIX, EXAM_ID_PREFIX, EXAM_TRY_PREFIX].some((p) => String(cardId).startsWith(p));
 
 /**
  * ナレッジカードを新規保存する（画像はS3、データはDynamoDB）
@@ -112,8 +117,8 @@ export async function getKnowledgeCards(userId: string, subjectTag?: string) {
     const data = await docClient.send(new QueryCommand(queryParams));
 
     // 作成日時の新しい順（降順）にソート
-    // 同じ表に入っている過去問の間違い（cardId が mistake_ で始まる）は除く
-    const sortedItems = (data.Items || []).filter((item) => !String(item.cardId).startsWith(MISTAKE_ID_PREFIX)).sort(
+    // 鍵つきのデータは除く
+    const sortedItems = (data.Items || []).filter((item) => !isLockedItem(item.cardId)).sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
 
@@ -129,8 +134,7 @@ export async function getKnowledgeCards(userId: string, subjectTag?: string) {
  */
 export async function deleteKnowledgeCard(userId: string, cardId: string) {
   try {
-    // 過去問の間違いは鍵つきの処理（deleteMistake）でだけ消す
-    if (String(cardId).startsWith(MISTAKE_ID_PREFIX)) {
+    if (isLockedItem(cardId)) {
       return { success: false, error: "このカードはここでは消せません。" };
     }
     if (!userId || !cardId) {

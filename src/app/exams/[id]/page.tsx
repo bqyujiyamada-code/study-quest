@@ -1,0 +1,56 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { getRole, requirePage } from "@/lib/auth";
+import { getExam, listTries } from "@/lib/examStore";
+import { toPublicQuestion } from "@/lib/exams";
+import { styles } from "@/app/mistakes/styles";
+import { AnswerForm } from "./AnswerForm";
+import { PageImages } from "./PageImages";
+
+const dateLabel = (iso: string) =>
+  new Date(iso).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+
+export default async function ExamPage({ params }: { params: Promise<{ id: string }> }) {
+  await requirePage("kid", "exams");
+  const exam = await getExam((await params).id);
+  if (!exam) notFound();
+  const [tries, role] = await Promise.all([listTries(exam.examId), getRole()]);
+  const total = exam.questions.reduce((n, q) => n + q.points, 0);
+  const link = { ...styles.chip, textDecoration: "none", color: "#1d4ed8" };
+  return (
+    <div style={styles.page}>
+      <Link href="/exams" style={styles.back}>← 過去問の一覧へ</Link>
+      <h1 style={{ ...styles.h1, marginBottom: 4 }}>{exam.year} {exam.subject}</h1>
+      <p style={{ textAlign: "center", margin: "0 0 16px", fontSize: "0.88rem", color: "#64748b" }}>{exam.school}・{exam.minutes}分・{total}点満点</p>
+
+      <h2 style={styles.section}>1. 印刷して、紙で解く</h2>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+        <a href={exam.problemPdf} target="_blank" rel="noreferrer" style={link}>📄 問題用紙</a>
+        <a href={exam.sheetPdf} target="_blank" rel="noreferrer" style={link}>📄 解答用紙</a>
+      </div>
+      <details style={{ marginTop: 12 }}>
+        <summary style={{ cursor: "pointer" }}>画面で問題を見る</summary>
+        <PageImages urls={exam.pageImages} pages={exam.pageImages.map((_, i) => i + 1)} />
+      </details>
+
+      <h2 style={styles.section}>2. 解答用紙に書いた答えを、そのまま入れる</h2>
+      <AnswerForm examId={exam.examId} questions={exam.questions.map(toPublicQuestion)} />
+
+      {tries.length > 0 && (
+        <>
+          <h2 style={styles.section}>これまでの結果</h2>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {tries.map((t) => (
+              <Link key={t.tryId} href={`/exams/${exam.examId}/result/${t.tryId}`} style={styles.card}>
+                <b>{t.score}点</b>　<span style={{ fontSize: "0.85rem", color: "#64748b" }}>{dateLabel(t.createdAt)}</span>
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
+      {role === "parent" && (
+        <p style={{ marginTop: 24 }}><Link href={`/exams/${exam.examId}/review`}>🔑 お父さん用: 解答例と解説を見る</Link></p>
+      )}
+    </div>
+  );
+}

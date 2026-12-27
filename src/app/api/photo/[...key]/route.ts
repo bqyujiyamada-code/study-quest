@@ -10,7 +10,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ key: st
   if (!res.ok) return new Response("見つかりません", { status: 404 });
   return new Response(res.body, {
     headers: {
-      "Content-Type": key.endsWith(".png") ? "image/png" : "image/jpeg",
+      "Content-Type": key.endsWith(".pdf") ? "application/pdf" : key.endsWith(".png") ? "image/png" : "image/jpeg",
       "Cache-Control": "private, max-age=86400",
       "X-Content-Type-Options": "nosniff",
     },

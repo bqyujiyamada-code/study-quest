@@ -11,6 +11,13 @@ export type Role = "kid" | "parent";
 const COOKIE_NAME = "sq_key";
 const MAX_AGE = 60 * 60 * 24 * 180; // 180日
 
+// 合言葉を入れたあとの行き先
+export const UNLOCK_TARGETS = { mistakes: "/mistakes", exams: "/exams", parent: "/admin/mistakes" } as const;
+export type UnlockTarget = keyof typeof UNLOCK_TARGETS;
+export function toUnlockTarget(value: unknown): UnlockTarget {
+  return value === "parent" || value === "exams" ? value : "mistakes";
+}
+
 export const LOCKED_MESSAGE = "鍵がかかっています。合言葉を入れてね。";
 
 function passOf(role: Role) {
@@ -68,6 +75,6 @@ export async function hasRole(need: Role) {
 }
 
 // 画面用: 通れないときは合言葉の画面へ
-export async function requirePage(need: Role) {
-  if (!(await hasRole(need))) redirect(need === "parent" ? "/unlock?to=parent" : "/unlock");
+export async function requirePage(need: Role, to: UnlockTarget = need === "parent" ? "parent" : "mistakes") {
+  if (!(await hasRole(need))) redirect(`/unlock?to=${to}`);
 }
