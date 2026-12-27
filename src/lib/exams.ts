@@ -8,7 +8,22 @@ export type ExamField =
   | { key: string; type: "number"; label: string; unit: string }
   | { key: string; type: "letters"; label: string; max: number }
   // 周る順番。S→A→Ⓑ→S を "SAB*S" と持つ（* は直前の記号に○）
-  | { key: string; type: "route"; label: string; circle: boolean };
+  | { key: string; type: "route"; label: string; circle: boolean }
+  // 説明を書く欄。機械では採点せず、お父さんが決める
+  | { key: string; type: "text"; label: string }
+  // マスに印を入れる。答えは "13 31"（上から1・左から3 と 上から3・左から1）
+  | { key: string; type: "cells"; label: string; size: number; fixed: Record<string, string>; mark: string }
+  // マスに線を引く。答えは "15:LD 41:UD"（どの辺とどの辺をつなぐか）
+  | { key: string; type: "lines"; label: string; size: number; fixed: Record<string, string> };
+
+export const LINE_SHAPES = [
+  { key: "LR", label: "左と右" },
+  { key: "UD", label: "上と下" },
+  { key: "LD", label: "左と下" },
+  { key: "RD", label: "右と下" },
+  { key: "LU", label: "左と上" },
+  { key: "RU", label: "右と上" },
+];
 
 export type ExamAnswer = Record<string, string>; // 欄の key → 書いた答え
 export type ExamAnswers = Record<string, ExamAnswer>; // 設問の id → 答え
@@ -45,6 +60,7 @@ export type ExamQuestion = ExamQuestionPublic & {
   title: string;
   accept: ExamAnswer[]; // どれか1つの組と全部の欄が合えば正解
   essay?: EssaySpec; // 作文の問題だけ
+  check?: string[]; // 説明の問題だけ。お父さんが見るところ
   answer: string;
   phrase: string;
   summary: string;
@@ -72,6 +88,7 @@ export type ExamTry = {
   correct: Record<string, boolean>;
   score?: number; // 作文は、お父さんが採点するまで無い
   createdAt: string;
+  pending?: string[]; // お父さんの確認を待っている説明の問題
   // ここから下は作文だけ
   photos?: string[];
   ai?: Record<string, EssayAi>;
@@ -84,7 +101,8 @@ export function isEssayExam(exam: Exam) {
 }
 
 export function scoreLabel(t: ExamTry) {
-  return t.score === undefined ? "採点待ち" : `${t.score}点`;
+  if (t.score === undefined) return "採点待ち";
+  return t.pending?.length ? `${t.score}点＋${t.pending.length}問は確認待ち` : `${t.score}点`;
 }
 
 // 原稿用紙の字数。2けたの数字は1ますに書くので1字と数える
@@ -129,11 +147,30 @@ export function toPublicQuestion(q: ExamQuestion): ExamQuestionPublic {
   return { id: q.id, section: q.section, points: q.points, complete: q.complete, pages: q.pages, fields: q.fields };
 }
 
+export const cellTokens = (value: string): string[] => value.slice(0, 400).match(/[1-9]{2}/g) ?? [];
+
+export function lineTokens(value: string): Record<string, string> {
+  return Object.fromEntries([...value.slice(0, 400).matchAll(/([1-9]{2}):(LR|UD|LD|RD|LU|RU)/g)].map((m) => [m[1], m[2]]));
+}
+
+function isFreeCell(field: { size: number; fixed: Record<string, string> }, cell: string) {
+  return Number(cell[0]) <= field.size && Number(cell[1]) <= field.size && !field.fixed[cell];
+}
+
 // 全角・小文字・空白や区切りのちがいをそろえる
 export function normalizeAnswer(field: ExamField, value: unknown) {
+  if (field.type === "text") return String(value ?? "").trim().slice(0, 1000);
+  if (field.type === "cells") {
+    const free = cellTokens(String(value ?? "")).filter((c) => isFreeCell(field, c));
+    return [...new Set(free)].sort().join(" ");
+  }
+  if (field.type === "lines") {
+    const lines = lineTokens(String(value ?? ""));
+    return Object.keys(lines).filter((c) => isFreeCell(field, c)).sort().map((c) => `${c}:${lines[c]}`).join(" ");
+  }
   const text = String(value ?? "").normalize("NFKC").trim().slice(0, 40);
   if (field.type === "number") {
-    const digits = text.replace(/[\s,分]/g, "");
+    const digits = text.replace(field.unit, "").replace(/[\s,分]/g, "");
     return /^\d+$/.test(digits) ? String(Number(digits)) : digits;
   }
   if (field.type === "letters") return text.toUpperCase().replace(/[^A-Z]/g, "");
@@ -149,12 +186,24 @@ export function cleanAnswers(questions: ExamQuestionPublic[], raw: ExamAnswers |
 
 export function gradeExam(questions: ExamQuestion[], answers: ExamAnswers) {
   const correct: Record<string, boolean> = {};
-  let score = 0;
+  const pending: string[] = [];
   for (const q of questions) {
-    correct[q.id] = q.accept.some((a) => q.fields.every((f) => normalizeAnswer(f, a[f.key]) === answers[q.id]?.[f.key]));
-    if (correct[q.id]) score += q.points;
+    const matched = q.accept.some((a) => q.fields.every((f) => f.type === "text" || normalizeAnswer(f, a[f.key]) === answers[q.id]?.[f.key]));
+    if (matched && needsJudge(q, answers)) pending.push(q.id);
+    correct[q.id] = matched && !q.fields.some((f) => f.type === "text");
   }
-  return { correct, score };
+  return { correct, pending, score: scoreOf(questions, correct) };
+}
+
+export function scoreOf(questions: ExamQuestion[], correct: Record<string, boolean>) {
+  return questions.reduce((n, q) => n + (correct[q.id] ? q.points : 0), 0);
+}
+
+// お父さんが決める問題か。説明が空らんのもの、ほかの欄がまちがっているものは、見なくても不正解
+export function needsJudge(q: ExamQuestion, answers: ExamAnswers) {
+  const texts = q.fields.filter((f) => f.type === "text");
+  return texts.length > 0 && texts.every((f) => answers[q.id]?.[f.key])
+    && q.accept.some((a) => q.fields.every((f) => f.type === "text" || normalizeAnswer(f, a[f.key]) === answers[q.id]?.[f.key]));
 }
 
 export function groupBySection<T extends { section: string }>(questions: T[]) {
@@ -173,7 +222,7 @@ export function routeTokens(value: string) {
 
 export function showAnswer(field: ExamField, value: string | undefined) {
   if (!value) return "（空らん）";
-  if (field.type === "number") return `${value}${field.unit}`;
+  if (field.type === "number") return `${value.replace(field.unit, "")}${field.unit}`; // 「7回」と入れても「7回回」にしない
   if (field.type === "route") {
     // 丸で囲んだ文字（Ⓐ = U+24B6）
     return routeTokens(value).map((t) => (t[1] ? String.fromCodePoint(0x24b6 + t.charCodeAt(0) - 65) : t[0])).join("→");

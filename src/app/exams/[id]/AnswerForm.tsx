@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { submitExam } from "@/app/actions/exams";
-import { ROUTE_LETTERS, groupBySection, routeTokens, showAnswer, type ExamAnswers, type ExamField, type ExamQuestionPublic } from "@/lib/exams";
+import { ROUTE_LETTERS, groupBySection, routeTokens, type ExamAnswers, type ExamField, type ExamQuestionPublic } from "@/lib/exams";
 import { styles } from "@/app/mistakes/styles";
+import { AnswerView, GridInput } from "./GridAnswer";
 
 const small = { ...styles.chip, padding: "8px 14px", fontSize: "1rem" };
 
@@ -41,6 +42,15 @@ function RouteInput({ field, value, onChange }: { field: Extract<ExamField, { ty
 function FieldInput({ q, field, value, onChange }: { q: ExamQuestionPublic; field: ExamField; value: string; onChange: (v: string) => void }) {
   const name = `大問${q.id} ${field.label}`;
   if (field.type === "route") return <RouteInput field={field} value={value} onChange={onChange} />;
+  if (field.type === "cells" || field.type === "lines") return <GridInput field={field} value={value} name={name} onChange={onChange} />;
+  if (field.type === "text") {
+    return (
+      <>
+        <p style={styles.hint}>図で書いたときは「紙に図で書いた」と入れて、お父さんに紙を見せてね。</p>
+        <textarea aria-label={name} rows={6} maxLength={1000} value={value} onChange={(e) => onChange(e.target.value)} style={styles.input} />
+      </>
+    );
+  }
   if (field.type === "choice") {
     return (
       <div role="group" aria-label={name} style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
@@ -112,7 +122,7 @@ export function AnswerForm({ examId, questions }: { examId: string; questions: E
         <ul style={{ paddingLeft: 0, listStyle: "none", fontSize: "0.95rem" }}>
           {questions.map((q) => (
             <li key={q.id} style={{ padding: "6px 0", borderBottom: "1px solid #e2e8f0" }}>
-              大問{q.id}　{q.fields.map((f) => showAnswer(f, answers[q.id]?.[f.key]?.trim())).join("、")}
+              大問{q.id}　{q.fields.map((f, i) => <Fragment key={f.key}>{i > 0 && q.fields[i - 1].type !== "text" && "、"}<AnswerView field={f} value={answers[q.id]?.[f.key]?.trim()} /></Fragment>)}
             </li>
           ))}
         </ul>

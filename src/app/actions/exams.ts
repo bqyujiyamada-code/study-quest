@@ -8,7 +8,7 @@ import { LOCKED_MESSAGE, hasRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { gradeEssays, isDailyLimit, type SheetPhoto } from "@/lib/essayGrader";
 import { EXAM_TABLE, getExam, getTry } from "@/lib/examStore";
-import { EXAM_TRY_PREFIX, cleanAnswers, gradeExam, isEssayExam, totalGrades, type EssayGrade, type Exam, type ExamAnswers, type ExamTry } from "@/lib/exams";
+import { EXAM_TRY_PREFIX, cleanAnswers, gradeExam, isEssayExam, needsJudge, scoreOf, totalGrades, type EssayGrade, type Exam, type ExamAnswers, type ExamTry } from "@/lib/exams";
 import { fetchPhoto, photoKey, photoUrl } from "@/lib/photos";
 import { S3_BUCKET_NAME, s3 } from "@/lib/s3";
 import { KNOWLEDGE_USER_ID } from "@/lib/user";
@@ -127,6 +127,27 @@ export async function confirmEssay(tryId: string, raw: Record<string, EssayGrade
     return { success: true };
   } catch (error) {
     console.error("CONFIRM_ESSAY_FAILURE:", error);
+    return { success: false, error: "保存に失敗しました。" };
+  }
+}
+
+/** お父さん: 説明の問題が正解かどうかを決める */
+export async function judgeAnswer(tryId: string, questionId: string, ok: boolean): Promise<Done> {
+  try {
+    if (!(await hasRole("parent"))) return { success: false, error: LOCKED_MESSAGE };
+    const result = await getTry(String(tryId));
+    const exam = result && (await getExam(result.examId));
+    const q = exam?.questions.find((x) => x.id === questionId);
+    if (!result || !exam || !q || !needsJudge(q, result.answers)) return { success: false, error: "記録が見つかりませんでした。" };
+    const correct = { ...result.correct, [q.id]: ok === true };
+    await db.send(new UpdateCommand({
+      TableName: EXAM_TABLE, Key: tryKey(result.tryId), UpdateExpression: "SET correct = :c, pending = :p, score = :s",
+      ConditionExpression: "attribute_exists(cardId)",
+      ExpressionAttributeValues: { ":c": correct, ":p": (result.pending ?? []).filter((id) => id !== q.id), ":s": scoreOf(exam.questions, correct) },
+    }));
+    return { success: true };
+  } catch (error) {
+    console.error("JUDGE_ANSWER_FAILURE:", error);
     return { success: false, error: "保存に失敗しました。" };
   }
 }
