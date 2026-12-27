@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getRole, requirePage } from "@/lib/auth";
 import { getExam, getTry } from "@/lib/examStore";
-import { groupBySection, isEssayExam, needsJudge } from "@/lib/exams";
+import { groupBySection, isEssayExam, needsJudge, pointsOf, scoreOf } from "@/lib/exams";
 import { listExamMistakes } from "@/lib/mistakeStore";
 import { styles } from "@/app/mistakes/styles";
 import { QuestionExplanation } from "../../QuestionExplanation";
@@ -22,7 +22,7 @@ export default async function ExamResultPage({ params }: { params: Promise<{ id:
   if (isEssayExam(exam)) return <EssayResult exam={exam} result={result} parent={parent} cards={cards} />;
   const groups = groupBySection(exam.questions);
   const sum = (qs: typeof exam.questions) => qs.reduce((n, q) => n + q.points, 0);
-  const got = (qs: typeof exam.questions) => sum(qs.filter((q) => result.correct[q.id]));
+  const got = (qs: typeof exam.questions) => scoreOf(qs, result);
   const waiting = exam.questions.filter((q) => result.pending?.includes(q.id));
   const wrong = exam.questions.filter((q) => !result.correct[q.id]).length - waiting.length;
   return (
@@ -44,12 +44,13 @@ export default async function ExamResultPage({ params }: { params: Promise<{ id:
             {g.questions.map((q) => {
               const ok = result.correct[q.id];
               const wait = !!result.pending?.includes(q.id);
+              const some = !ok && pointsOf(q, result) > 0;
               const card = cards.find((m) => m.exam?.questionId === q.id);
               return (
-                <div key={q.id} style={{ ...styles.card, borderColor: ok ? "#bbf7d0" : wait ? "#fde68a" : "#fecaca" }}>
+                <div key={q.id} style={{ ...styles.card, borderColor: ok ? "#bbf7d0" : wait || some ? "#fde68a" : "#fecaca" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontWeight: "bold" }}>
-                    <span>{ok ? "⭕" : wait ? "🕒" : "❌"} {q.id.slice(1)} {q.title}</span>
-                    <span style={{ whiteSpace: "nowrap" }}>{wait ? "?" : ok ? q.points : 0}/{q.points}点</span>
+                    <span>{ok ? "⭕" : wait ? "🕒" : some ? "🔺" : "❌"} {q.id.slice(1)} {q.title}</span>
+                    <span style={{ whiteSpace: "nowrap" }}>{wait ? "?" : pointsOf(q, result)}/{q.points}点</span>
                   </div>
                   <div style={{ fontSize: "0.9rem", margin: "6px 0" }}>
                     自分の答え: {q.fields.map((f, i) => <Fragment key={f.key}>{i > 0 && q.fields[i - 1].type !== "text" && "、"}<AnswerView field={f} value={result.answers[q.id]?.[f.key]} /></Fragment>)}

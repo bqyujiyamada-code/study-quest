@@ -1,6 +1,7 @@
 // 過去問を鍵の内側（S3 と DynamoDB）に入れる。中身はこのリポジトリに置かない（公開リポジトリのため）
 // 使い方: node scripts/import-exam.mjs <データのフォルダ> <examId>
 //   <examId>_解説.json … 設問・正解・解説（examId が一致すること）
+//   <examId>mondai_訂正ずみ.pdf があれば、<examId>mondai.pdf の代わりに使う
 //   <examId>mondai.pdf / <examId>kaitouyoushi.pdf / <examId>_pages/1.png〜 … 問題用紙のページ画像
 // 入れ直すと、写真とPDFは同じ場所に上書きし、解いた記録は残る
 import fs from "node:fs";
@@ -35,7 +36,8 @@ async function put(file, label, ext, type, oldUrl) {
 const pages = fs.readdirSync(path.join(dir, `${examId}_pages`)).filter((f) => /^\d+\.png$/.test(f)).length;
 const pageImages = [];
 for (let n = 1; n <= pages; n++) pageImages.push(await put(`${examId}_pages/${n}.png`, `page-${n}`, "png", "image/png", old?.pageImages?.[n - 1]));
-const problemPdf = await put(`${examId}mondai.pdf`, "mondai", "pdf", "application/pdf", old?.problemPdf);
+const fixedPdf = `${examId}mondai_訂正ずみ.pdf`;
+const problemPdf = await put(fs.existsSync(path.join(dir, fixedPdf)) ? fixedPdf : `${examId}mondai.pdf`, "mondai", "pdf", "application/pdf", old?.problemPdf);
 const sheetPdf = await put(`${examId}kaitouyoushi.pdf`, "youshi", "pdf", "application/pdf", old?.sheetPdf);
 await db.send(new PutCommand({ TableName, Item: { ...Key, ...exam, pageImages, problemPdf, sheetPdf, updatedAt: new Date().toISOString() } }));
 console.log(`${examId}: ${exam.questions.length}問・${pages}ページを入れました`);

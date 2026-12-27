@@ -83,6 +83,6 @@ export function GridInput({ field, value, name, onChange }: { field: GridField; 
 // 書いた答えの表示。マスの答えは図で、説明文は改行もそのまま出す
 export function AnswerView({ field, value }: { field: ExamField; value: string | undefined }) {
   if (value && (field.type === "cells" || field.type === "lines")) return <GridView field={field} value={value} name={field.label || "書いた答え"} />;
-  if (field.type === "text") return <div style={{ whiteSpace: "pre-wrap", padding: 8, borderRadius: 8, background: "#f8fafc", border: "1px solid #e2e8f0" }}>{value || "（空らん）"}</div>;
+  if (field.type === "text") return <div style={{ whiteSpace: "pre-wrap", padding: 8, borderRadius: 8, background: "#f8fafc", border: "1px solid #e2e8f0" }}>{field.label && `${field.label}: `}{value || "（空らん）"}</div>;
   return <>{showAnswer(field, value)}</>;
 }

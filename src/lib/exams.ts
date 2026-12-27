@@ -7,6 +7,10 @@ export type ExamField =
   | { key: string; type: "choice"; label: string; options: string[] }
   | { key: string; type: "number"; label: string; unit: string }
   | { key: string; type: "letters"; label: string; max: number; prefix?: string; suffix?: string } // prefix・suffix は、解答用紙にはじめから書いてある字
+  // 1ますに1字ずつ書く答え（数字の列・ひらがな）
+  | { key: string; type: "chars"; label: string; max: number; kind: "digits" | "kana" }
+  // 当てはまるものを全部選ぶ。答えは、選択肢の順に「、」でつなぐ
+  | { key: string; type: "multi"; label: string; options: string[] }
   // 周る順番。S→A→Ⓑ→S を "SAB*S" と持つ（* は直前の記号に○）
   | { key: string; type: "route"; label: string; circle: boolean }
   // 説明を書く欄。機械では採点せず、お父さんが決める
@@ -32,7 +36,9 @@ export type ExamAnswers = Record<string, ExamAnswer>; // 設問の id → 答え
 export type RubricItem = { key: string; label: string; levels: { points: number; text: string }[] };
 // word は、ますとは別のらんの名前。parts は、1問の中でますが分かれているときの、それぞれの名前。
 // free は、ますのない広いらんに書く問題（字数の決まりがなく、min・max と字数の項目を持たない）
-export type EssaySpec = { min?: number; max?: number; free?: boolean; word?: string; parts?: string[]; note?: string; rubric: RubricItem[] };
+// totalMin・totalMax は、parts を合わせた字数の決まり（字数の項目の2番目の点は「それぞれだけ決まりどおり」）。
+// sheet は、写真から書き写すときの、らんの形の説明
+export type EssaySpec = { min?: number; max?: number; totalMin?: number; totalMax?: number; free?: boolean; sheet?: string; word?: string; parts?: string[]; note?: string; rubric: RubricItem[] };
 
 // 字の直し。wrong は答案に書いてある言葉、right は正しい書き方
 export type Typo = { wrong: string; right: string; note: string };
@@ -62,6 +68,8 @@ export type ExamQuestion = ExamQuestionPublic & {
   title: string;
   accept: ExamAnswer[]; // どれか1つの組と全部の欄が合えば正解
   essay?: EssaySpec; // 作文の問題だけ
+  partial?: { points: number; accept: ExamAnswer[] }[]; // 全部は合っていないが、点がもらえる答え
+  perChar?: number; // chars の欄だけの問題。場所と字が合っていれば、1字ごとにこの点
   notSameAs?: string; // この id の問題と同じ答えなら不正解（「2つ書きましょう」の2つ目）
   check?: string[]; // 説明の問題だけ。お父さんが見るところ
   answer: string;
@@ -78,6 +86,7 @@ export type Exam = {
   year: string;
   subject: string;
   minutes: number;
+  note?: string; // 解く前に知らせること（問題の訂正など）
   pageImages: string[]; // 問題用紙 1ページ目から
   problemPdf: string;
   sheetPdf: string;
@@ -89,6 +98,7 @@ export type ExamTry = {
   examId: string;
   answers: ExamAnswers;
   correct: Record<string, boolean>;
+  partial?: Record<string, number>; // 全部は合っていない問題でもらえた点
   score?: number; // 作文は、お父さんが採点するまで無い
   createdAt: string;
   pending?: string[]; // お父さんの確認を待っている説明の問題
@@ -115,8 +125,11 @@ export function countChars(text: string) {
 
 // ますが分かれている問題は、全部が指定どおりのときだけ点になる
 export function lengthPoints(essay: EssaySpec, counts: number[]) {
-  const top = essay.rubric.find((r) => r.key === "length")?.levels[0].points ?? 0;
-  return counts.every((n) => n >= (essay.min ?? 0) && n <= (essay.max ?? Infinity)) ? top : 0;
+  const levels = essay.rubric.find((r) => r.key === "length")?.levels ?? [];
+  if (!counts.every((n) => n >= (essay.min ?? 0) && n <= (essay.max ?? Infinity))) return 0;
+  const total = counts.reduce((a, b) => a + b, 0);
+  const inTotal = total >= (essay.totalMin ?? 0) && total <= (essay.totalMax ?? Infinity);
+  return levels[inTotal ? 0 : 1]?.points ?? 0;
 }
 
 export function cleanTypos(raw: unknown): Typo[] {
@@ -172,7 +185,16 @@ export function normalizeAnswer(field: ExamField, value: unknown) {
     const lines = lineTokens(String(value ?? ""));
     return Object.keys(lines).filter((c) => isFreeCell(field, c)).sort().map((c) => `${c}:${lines[c]}`).join(" ");
   }
+  if (field.type === "multi") {
+    const picked = String(value ?? "").split("、");
+    return field.options.filter((o) => picked.includes(o)).join("、");
+  }
   const text = String(value ?? "").normalize("NFKC").trim().slice(0, 40);
+  if (field.type === "chars") {
+    if (field.kind === "digits") return text.replace(/\D/g, "");
+    return text.replace(/\s/g, "").replace(/,/g, "、").replace(/\./g, "。")
+      .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+  }
   if (field.type === "number") {
     const digits = text.replace(field.unit, "").replace(/[\s,分]/g, "");
     return /^\d+$/.test(digits) ? String(Number(digits)) : digits;
@@ -196,18 +218,39 @@ export function cleanAnswers(questions: ExamQuestionPublic[], raw: ExamAnswers |
 
 export function gradeExam(questions: ExamQuestion[], answers: ExamAnswers) {
   const correct: Record<string, boolean> = {};
+  const partial: Record<string, number> = {};
   const pending: string[] = [];
   for (const q of questions) {
     const repeated = q.notSameAs && q.fields.every((f) => answers[q.id]?.[f.key] === answers[q.notSameAs!]?.[f.key]);
     const matched = !repeated && q.accept.some((a) => q.fields.every((f) => f.type === "text" || normalizeAnswer(f, a[f.key]) === answers[q.id]?.[f.key]));
     if (matched && needsJudge(q, answers)) pending.push(q.id);
     correct[q.id] = matched && !q.fields.some((f) => f.type === "text");
+    const some = matched ? 0 : partialPoints(q, answers[q.id] ?? {});
+    if (some > 0) partial[q.id] = some;
   }
-  return { correct, pending, score: scoreOf(questions, correct) };
+  return { correct, partial, pending, score: scoreOf(questions, { correct, partial }) };
 }
 
-export function scoreOf(questions: ExamQuestion[], correct: Record<string, boolean>) {
-  return questions.reduce((n, q) => n + (correct[q.id] ? q.points : 0), 0);
+function partialPoints(q: ExamQuestion, answer: ExamAnswer) {
+  if (q.perChar) {
+    const hits = q.fields.flatMap((f) => {
+      const written = [...(answer[f.key] ?? "")];
+      return [...normalizeAnswer(f, q.accept[0][f.key])].filter((c, i) => c === written[i]);
+    });
+    // 余分な字があって正解にならないときも、満点にはしない
+    return Math.min(hits.length * q.perChar, q.points - q.perChar);
+  }
+  return q.partial?.find((p) => p.accept.some((a) => q.fields.every((f) => normalizeAnswer(f, a[f.key]) === answer[f.key])))?.points ?? 0;
+}
+
+type Marks = Pick<ExamTry, "correct" | "partial">;
+
+export function pointsOf(q: ExamQuestion, marks: Marks) {
+  return marks.correct[q.id] ? q.points : marks.partial?.[q.id] ?? 0;
+}
+
+export function scoreOf(questions: ExamQuestion[], marks: Marks) {
+  return questions.reduce((n, q) => n + pointsOf(q, marks), 0);
 }
 
 // お父さんが決める問題か。説明が空らんのもの、ほかの欄がまちがっているものは、見なくても不正解

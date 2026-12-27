@@ -24,6 +24,8 @@ export default async function ExamPage({ params }: { params: Promise<{ id: strin
       <h1 style={{ ...styles.h1, marginBottom: 4 }}>{exam.year} {exam.subject}</h1>
       <p style={{ textAlign: "center", margin: "0 0 16px", fontSize: "0.88rem", color: "#64748b" }}>{exam.school}・{exam.minutes}分・{total}点満点</p>
 
+      {exam.note && <p style={{ ...styles.card, background: "#fffbeb", borderColor: "#fde68a", fontSize: "0.9rem", lineHeight: 1.7 }}>📌 {exam.note}</p>}
+
       <h2 style={styles.section}>1. 印刷して、紙で解く</h2>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
         <a href={exam.problemPdf} target="_blank" rel="noreferrer" style={link}>📄 問題用紙</a>

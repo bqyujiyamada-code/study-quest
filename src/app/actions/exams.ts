@@ -150,7 +150,7 @@ export async function judgeAnswer(tryId: string, questionId: string, ok: boolean
     await db.send(new UpdateCommand({
       TableName: EXAM_TABLE, Key: tryKey(result.tryId), UpdateExpression: "SET correct = :c, pending = :p, score = :s",
       ConditionExpression: "attribute_exists(cardId)",
-      ExpressionAttributeValues: { ":c": correct, ":p": (result.pending ?? []).filter((id) => id !== q.id), ":s": scoreOf(exam.questions, correct) },
+      ExpressionAttributeValues: { ":c": correct, ":p": (result.pending ?? []).filter((id) => id !== q.id), ":s": scoreOf(exam.questions, { correct, partial: result.partial }) },
     }));
     if (ok === true) await removeExamMistakes(exam.examId, result.tryId, [q.id]);
     else await addExamMistakes(exam, result.tryId, [q.id]);

@@ -51,6 +51,27 @@ function FieldInput({ q, field, value, onChange }: { q: ExamQuestionPublic; fiel
       </>
     );
   }
+  if (field.type === "chars") {
+    const kana = field.kind === "kana";
+    return (
+      <>
+        {field.max > 1 && <p style={styles.hint}>左から{field.max}{kana ? "字" : "こ"}、続けて入れてね。{kana ? "わからない字のところ" : "書けなかったところ"}には「?」を入れてね。</p>}
+        <input aria-label={name} value={value} onChange={(e) => onChange(e.target.value)} inputMode={kana ? "text" : "numeric"} autoComplete="off" maxLength={30}
+          style={{ ...styles.input, width: field.max > 1 ? 260 : 80, letterSpacing: field.max > 1 ? 2 : 0 }} />
+      </>
+    );
+  }
+  if (field.type === "multi") {
+    const picked = value ? value.split("、") : [];
+    return (
+      <div role="group" aria-label={name} style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+        {field.options.map((o) => (
+          <button key={o} type="button" aria-pressed={picked.includes(o)} onClick={() => onChange(field.options.filter((x) => (x === o) !== picked.includes(x)).join("、"))}
+            style={{ ...styles.chip, ...(picked.includes(o) ? styles.chipOn : {}) }}>{o}</button>
+        ))}
+      </div>
+    );
+  }
   if (field.type === "choice") {
     return (
       <div role="group" aria-label={name} style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
