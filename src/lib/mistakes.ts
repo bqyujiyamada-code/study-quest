@@ -78,7 +78,8 @@ export type MistakeExplanation = {
   keyPoints?: MistakeKeyPoint[]; // 作文だけ: 採点で大事なところ
 };
 
-export type MistakeAttempt = { date: string; solved: boolean };
+// tryId は、過去問を解き直してまたまちがえた回（ノートで押した ⭕/❌ には無い）
+export type MistakeAttempt = { date: string; solved: boolean; tryId?: string };
 
 export type Mistake = {
   userId: string;
@@ -87,7 +88,7 @@ export type Mistake = {
   year: string;
   subject: MistakeSubject;
   question: string; // 大問・小問（例: 大問3(2)）
-  kind: MistakeKind;
+  kind?: MistakeKind; // 過去問から自動で入ったものは、選ぶまで無い
   memo?: string; // 娘のひとこと（任意）
   problemImages: string[];
   myAnswerImages: string[];
@@ -100,7 +101,29 @@ export type Mistake = {
   graduated: boolean;
   createdAt: string;
   updatedAt: string;
+  // 過去問（/exams）から入ったもの。tryId は、初めてまちがえた回。
+  // 問題の画像は過去問と共用なので、カードを消しても画像は消さない
+  exam?: { examId: string; questionId: string; tryId: string; phrase: string };
 };
+
+export const examMistakePrefix = (examId: string) => `${MISTAKE_ID_PREFIX}exam_${examId}_`;
+
+// 2(5)① → mistake_exam_…_2-5-1（URL に使えるように、数字だけにする）
+export const examMistakeId = (examId: string, questionId: string) =>
+  examMistakePrefix(examId) + (questionId.normalize("NFKC").match(/\d+/g) ?? []).join("-");
+
+// その回の ❌ を足した記録。もう入っている回なら undefined
+export function withMiss(card: Mistake, tryId: string, date: string): MistakeAttempt[] | undefined {
+  if (card.exam?.tryId === tryId || card.attempts.some((a) => a.tryId === tryId)) return undefined;
+  return [...card.attempts, { date, solved: false, tryId }];
+}
+
+// その回の分を取り消した記録。その回で入ったカードで、ほかの記録がなければ "delete"。変わらなければ undefined
+export function withoutTry(card: Mistake, tryId: string): MistakeAttempt[] | "delete" | undefined {
+  const rest = card.attempts.filter((a) => a.tryId !== tryId);
+  if (card.exam?.tryId === tryId && rest.length === 0) return "delete";
+  return rest.length === card.attempts.length ? undefined : rest;
+}
 
 // 2回続けて解けたら卒業
 export const GRADUATE_STREAK = 2;

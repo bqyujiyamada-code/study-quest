@@ -4,20 +4,22 @@ import { notFound } from "next/navigation";
 import { getRole, requirePage } from "@/lib/auth";
 import { getExam, getTry } from "@/lib/examStore";
 import { groupBySection, isEssayExam, needsJudge } from "@/lib/exams";
+import { listExamMistakes } from "@/lib/mistakeStore";
 import { styles } from "@/app/mistakes/styles";
 import { QuestionExplanation } from "../../QuestionExplanation";
 import { AnswerView } from "../../GridAnswer";
 import { JudgeAnswer } from "../../JudgeAnswer";
 import { DeleteTry } from "../../DeleteTry";
 import { EssayResult } from "../../EssayResult";
+import { NotebookLink } from "../../NotebookLink";
 
 export default async function ExamResultPage({ params }: { params: Promise<{ id: string; attempt: string }> }) {
   await requirePage("kid", "exams");
   const { id, attempt } = await params;
-  const [exam, result, role] = await Promise.all([getExam(id), getTry(attempt), getRole()]);
+  const [exam, result, role, cards] = await Promise.all([getExam(id), getTry(attempt), getRole(), listExamMistakes(id)]);
   if (!exam || !result || result.examId !== exam.examId) notFound();
   const parent = role === "parent";
-  if (isEssayExam(exam)) return <EssayResult exam={exam} result={result} parent={parent} />;
+  if (isEssayExam(exam)) return <EssayResult exam={exam} result={result} parent={parent} cards={cards} />;
   const groups = groupBySection(exam.questions);
   const sum = (qs: typeof exam.questions) => qs.reduce((n, q) => n + q.points, 0);
   const got = (qs: typeof exam.questions) => sum(qs.filter((q) => result.correct[q.id]));
@@ -42,6 +44,7 @@ export default async function ExamResultPage({ params }: { params: Promise<{ id:
             {g.questions.map((q) => {
               const ok = result.correct[q.id];
               const wait = !!result.pending?.includes(q.id);
+              const card = cards.find((m) => m.exam?.questionId === q.id);
               return (
                 <div key={q.id} style={{ ...styles.card, borderColor: ok ? "#bbf7d0" : wait ? "#fde68a" : "#fecaca" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontWeight: "bold" }}>
@@ -52,6 +55,7 @@ export default async function ExamResultPage({ params }: { params: Promise<{ id:
                     自分の答え: {q.fields.map((f, i) => <Fragment key={f.key}>{i > 0 && q.fields[i - 1].type !== "text" && "、"}<AnswerView field={f} value={result.answers[q.id]?.[f.key]} /></Fragment>)}
                   </div>
                   {parent && needsJudge(q, result.answers) && <JudgeAnswer tryId={result.tryId} questionId={q.id} decided={wait ? undefined : ok} answer={q.answer} check={q.check ?? []} />}
+                  {!ok && !wait && <NotebookLink tryId={result.tryId} questionId={q.id} card={card && { cardId: card.cardId, kind: card.kind }} />}
                   <details>
                     <summary style={{ cursor: "pointer", color: "#1d4ed8" }}>解説を開く</summary>
                     <QuestionExplanation q={q} pageImages={exam.pageImages} />

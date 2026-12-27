@@ -6,8 +6,11 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 import { db } from "@/lib/db";
 import { randomUUID } from "crypto";
 import { LOCKED_MESSAGE, getRole, hasRole } from "@/lib/auth";
+import { getExam } from "@/lib/examStore";
+import type { ExamQuestion } from "@/lib/exams";
 import { fetchPhoto, photoKey, photoUrl } from "@/lib/photos";
 import { s3, S3_BUCKET_NAME } from "@/lib/s3";
+import { KNOWLEDGE_USER_ID } from "@/lib/user";
 import {
   MISTAKE_ID_PREFIX,
   MISTAKE_KINDS,
@@ -267,7 +270,7 @@ export async function getMistakes(userId: string): Promise<Result<Mistake[]>> {
       items.push(...((res.Items ?? []) as Mistake[]));
       lastKey = res.LastEvaluatedKey;
     } while (lastKey);
-    items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    items.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.cardId.localeCompare(b.cardId));
     return { success: true, data: await Promise.all(items.map(forViewer)) };
   } catch (error) {
     console.error("GET_MISTAKES_FAILURE:", error);
@@ -300,6 +303,47 @@ export async function getMistake(userId: string, cardId: string): Promise<Result
   } catch (error) {
     console.error("GET_MISTAKE_FAILURE:", error);
     return { success: false, error: errorMessage(error, "読み込みに失敗しちゃった。") };
+  }
+}
+
+/**
+ * 過去問から入ったカードの解説（お父さんが確かめたもの）を、過去問のデータから出す
+ */
+export async function getMistakeQuestion(cardId: string): Promise<Result<{ q: ExamQuestion; pageImages: string[] }>> {
+  try {
+    if (!(await hasRole("kid"))) return { success: false, error: LOCKED_MESSAGE };
+    const from = (await loadMistake(KNOWLEDGE_USER_ID, cardId))?.exam;
+    const exam = from && (await getExam(from.examId));
+    const q = exam?.questions.find((x) => x.id === from?.questionId);
+    if (!exam || !q) return { success: false, error: "解説が見つかりませんでした。" };
+    return { success: true, data: { q, pageImages: exam.pageImages } };
+  } catch (error) {
+    console.error("GET_MISTAKE_QUESTION_FAILURE:", error);
+    return { success: false, error: errorMessage(error, "読み込みに失敗しちゃった。") };
+  }
+}
+
+/**
+ * 過去問から入ったカードの、間違いの種類を選ぶ
+ */
+export async function setMistakeKind(cardId: string, kind: MistakeKind): Promise<Result> {
+  try {
+    if (!(await hasRole("kid"))) return { success: false, error: LOCKED_MESSAGE };
+    if (!isMistakeKind(kind)) return { success: false, error: "間違いの種類を選んでね。" };
+    if (!(await loadMistake(KNOWLEDGE_USER_ID, cardId))?.exam) return { success: false, error: "見つかりませんでした。" };
+    await db.send(
+      new UpdateCommand({
+        TableName: TABLE_NAME,
+        Key: { userId: KNOWLEDGE_USER_ID, cardId },
+        UpdateExpression: "SET kind = :k",
+        ConditionExpression: "attribute_exists(cardId)",
+        ExpressionAttributeValues: { ":k": kind },
+      }),
+    );
+    return { success: true };
+  } catch (error) {
+    console.error("SET_MISTAKE_KIND_FAILURE:", error);
+    return { success: false, error: "保存に失敗しちゃった。もう一度押してね。" };
   }
 }
 
@@ -370,6 +414,7 @@ export async function regenerateExplanation(userId: string, cardId: string): Pro
     if (!(await hasRole("parent"))) return { success: false, error: LOCKED_MESSAGE };
     const item = await loadMistake(userId, cardId);
     if (!item) return { success: false, error: "見つかりませんでした。" };
+    if (item.exam || !item.kind) return { success: false, error: "過去問から入ったものは、AIの説明を使いません。" };
     const [problem, myAnswer, answerKey] = await Promise.all([
       fetchImages(item.problemImages ?? []),
       fetchImages(item.myAnswerImages ?? []),
@@ -407,7 +452,8 @@ export async function deleteMistake(userId: string, cardId: string): Promise<Res
     if (!(await hasRole("parent"))) return { success: false, error: LOCKED_MESSAGE };
     const item = await loadMistake(userId, cardId);
     if (!item) return { success: false, error: "見つかりませんでした。" };
-    const urls = [...(item.problemImages ?? []), ...(item.myAnswerImages ?? []), ...(item.answerKeyImages ?? [])];
+    // 過去問から入ったカードの画像は、過去問の問題用紙そのものなので消さない
+    const urls = item.exam ? [] : [...(item.problemImages ?? []), ...(item.myAnswerImages ?? []), ...(item.answerKeyImages ?? [])];
     for (const url of urls) {
       try {
         const key = photoKey(url);

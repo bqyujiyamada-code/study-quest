@@ -1,11 +1,12 @@
 import Link from "next/link";
 import type { Exam, ExamTry } from "@/lib/exams";
+import type { Mistake } from "@/lib/mistakes";
 import { styles } from "@/app/mistakes/styles";
 import { DeleteTry } from "./DeleteTry";
 import { QuestionExplanation } from "./QuestionExplanation";
 import { SheetPhotos } from "./SheetPhotos";
 
-export function EssayResult({ exam, result, parent }: { exam: Exam; result: ExamTry; parent: boolean }) {
+export function EssayResult({ exam, result, parent, cards }: { exam: Exam; result: ExamTry; parent: boolean; cards: Mistake[] }) {
   const total = exam.questions.reduce((n, q) => n + q.points, 0);
   const graded = result.score !== undefined;
   return (
@@ -34,6 +35,7 @@ export function EssayResult({ exam, result, parent }: { exam: Exam; result: Exam
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {exam.questions.map((q) => {
           const grade = result.grades?.[q.id];
+          const card = grade && cards.find((m) => m.exam?.questionId === q.id);
           return (
             <div key={q.id} style={styles.card}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontWeight: "bold" }}>
@@ -63,6 +65,7 @@ export function EssayResult({ exam, result, parent }: { exam: Exam; result: Exam
                   {grade.comment && <p style={{ margin: "8px 0", padding: 10, borderRadius: 8, background: "#eef2ff", whiteSpace: "pre-wrap", fontSize: "0.92rem" }}>{grade.comment}</p>}
                 </>
               )}
+              {card && <p style={{ margin: "8px 0", fontSize: "0.88rem" }}><Link href={`/mistakes/${card.cardId}`} style={{ color: "#1d4ed8" }}>📒 間違いノートに入っているよ。もう一度書いてみよう</Link></p>}
               <details>
                 <summary style={{ cursor: "pointer", color: "#1d4ed8" }}>解説を開く</summary>
                 <QuestionExplanation q={q} pageImages={exam.pageImages} />

@@ -13,9 +13,10 @@ type Props = {
   ai?: Record<string, EssayAi>;
   aiError?: string;
   grades?: Record<string, EssayGrade>;
+  notebook: string[]; // 間違いノートに入れてある問題
 };
 
-export function GradeForm({ examId, tryId, questions, ai, aiError, grades }: Props) {
+export function GradeForm({ examId, tryId, questions, ai, aiError, grades, notebook }: Props) {
   const router = useRouter();
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -36,6 +37,8 @@ export function GradeForm({ examId, tryId, questions, ai, aiError, grades }: Pro
   const [kept, setKept] = useState<Record<string, boolean[]>>(() =>
     Object.fromEntries(questions.map((q) => [q.id, typosOf(q.id).map((_, i) => i < (grades?.[q.id]?.typos?.length ?? 0))])));
 
+  const [noted, setNoted] = useState(notebook);
+
   const all = questions.flatMap((q) => q.essay.rubric.map((r) => picked[q.id][r.key]));
   const left = all.filter((p) => p === undefined).length;
   const total = all.reduce<number>((n, p) => n + (p ?? 0), 0);
@@ -55,7 +58,7 @@ export function GradeForm({ examId, tryId, questions, ai, aiError, grades }: Pro
 
   const regrade = () => run("AIが読み直しています（1分ほど）...", () => regradeEssay(tryId), () => router.refresh());
   const save = () =>
-    run("保存しています...", () => confirmEssay(tryId, Object.fromEntries(questions.map((q) => [q.id, { points: picked[q.id] as Record<string, number>, comment: comments[q.id], typos: typosOf(q.id).filter((_, i) => kept[q.id][i]) }]))), () => {
+    run("保存しています...", () => confirmEssay(tryId, Object.fromEntries(questions.map((q) => [q.id, { points: picked[q.id] as Record<string, number>, comment: comments[q.id], typos: typosOf(q.id).filter((_, i) => kept[q.id][i]) }])), noted), () => {
       router.push(`/exams/${examId}/result/${tryId}`);
       router.refresh();
     });
@@ -110,6 +113,10 @@ export function GradeForm({ examId, tryId, questions, ai, aiError, grades }: Pro
             )}
             <label htmlFor={`comment-${q.id}`} style={{ ...styles.label, marginTop: 14 }}>娘さんへのひとこと</label>
             <textarea id={`comment-${q.id}`} rows={4} value={comments[q.id]} onChange={(e) => setComments({ ...comments, [q.id]: e.target.value })} style={styles.input} />
+            <label style={{ display: "flex", gap: 8, padding: "12px 0 0", fontSize: "0.92rem", cursor: "pointer" }}>
+              <input type="checkbox" checked={noted.includes(q.id)} onChange={(e) => setNoted(e.target.checked ? [...noted, q.id] : noted.filter((id) => id !== q.id))} />
+              <span>📒 <b>間違いノートに入れる</b>（もう一度書いてほしい問題だけ）</span>
+            </label>
           </section>
         );
       })}

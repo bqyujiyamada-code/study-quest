@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { gradeEssays, isDailyLimit, type SheetPhoto } from "@/lib/essayGrader";
 import { EXAM_TABLE, getExam, getTry } from "@/lib/examStore";
 import { EXAM_TRY_PREFIX, cleanAnswers, gradeExam, isEssayExam, needsJudge, scoreOf, totalGrades, type EssayGrade, type Exam, type ExamAnswers, type ExamTry } from "@/lib/exams";
+import { addExamMistakes, removeExamMistakes } from "@/lib/mistakeStore";
 import { fetchPhoto, photoKey, photoUrl } from "@/lib/photos";
 import { S3_BUCKET_NAME, s3 } from "@/lib/s3";
 import { KNOWLEDGE_USER_ID } from "@/lib/user";
@@ -32,6 +33,9 @@ export async function submitExam(
     const tryId = newTryId(exam.examId, createdAt);
     const item: ExamTry = { tryId, examId: exam.examId, answers, ...gradeExam(exam.questions, answers), createdAt };
     await db.send(new PutCommand({ TableName: EXAM_TABLE, Item: { ...tryKey(tryId), ...item } }));
+    // ノートに入れられなくても採点は終わっているので、結果は出す（結果の画面のボタンで入れられる）
+    const wrong = exam.questions.filter((q) => !item.correct[q.id] && !item.pending?.includes(q.id)).map((q) => q.id);
+    await addExamMistakes(exam, tryId, wrong).catch((e) => console.error("ADD_EXAM_MISTAKES_FAILURE:", e));
     return { success: true, tryId };
   } catch (error) {
     console.error("SUBMIT_EXAM_FAILURE:", error);
@@ -111,8 +115,8 @@ export async function regradeEssay(tryId: string): Promise<Done> {
   }
 }
 
-/** お父さん: 最後の点を決める。ここで初めて娘の画面に点が出る */
-export async function confirmEssay(tryId: string, raw: Record<string, EssayGrade>): Promise<Done> {
+/** お父さん: 最後の点を決める。ここで初めて娘の画面に点が出る。notebook は間違いノートに入れる問題 */
+export async function confirmEssay(tryId: string, raw: Record<string, EssayGrade>, notebook: string[]): Promise<Done> {
   try {
     if (!(await hasRole("parent"))) return { success: false, error: LOCKED_MESSAGE };
     const result = await getTry(String(tryId));
@@ -124,6 +128,9 @@ export async function confirmEssay(tryId: string, raw: Record<string, EssayGrade
       TableName: EXAM_TABLE, Key: tryKey(result.tryId), UpdateExpression: "SET grades = :g, score = :s",
       ConditionExpression: "attribute_exists(cardId)", ExpressionAttributeValues: { ":g": total.grades, ":s": total.score },
     }));
+    const [chosen, others] = [true, false].map((want) => exam.questions.map((q) => q.id).filter((id) => notebook.includes(id) === want));
+    await addExamMistakes(exam, result.tryId, chosen);
+    await removeExamMistakes(exam.examId, result.tryId, others);
     return { success: true };
   } catch (error) {
     console.error("CONFIRM_ESSAY_FAILURE:", error);
@@ -145,6 +152,8 @@ export async function judgeAnswer(tryId: string, questionId: string, ok: boolean
       ConditionExpression: "attribute_exists(cardId)",
       ExpressionAttributeValues: { ":c": correct, ":p": (result.pending ?? []).filter((id) => id !== q.id), ":s": scoreOf(exam.questions, correct) },
     }));
+    if (ok === true) await removeExamMistakes(exam.examId, result.tryId, [q.id]);
+    else await addExamMistakes(exam, result.tryId, [q.id]);
     return { success: true };
   } catch (error) {
     console.error("JUDGE_ANSWER_FAILURE:", error);
@@ -152,12 +161,29 @@ export async function judgeAnswer(tryId: string, questionId: string, ok: boolean
   }
 }
 
-/** お父さん: 解いた記録を1件消す（写真も消す） */
+/** まちがえた問題を、間違いノートに入れる（作文は、お父さんが採点の画面で選ぶ） */
+export async function addToNotebook(tryId: string, questionId: string): Promise<Done> {
+  try {
+    if (!(await hasRole("kid"))) return { success: false, error: LOCKED_MESSAGE };
+    const result = await getTry(String(tryId));
+    const exam = result && (await getExam(result.examId));
+    const wrong = exam && !isEssayExam(exam) && exam.questions.some((q) => q.id === questionId) && !result.correct[questionId] && !result.pending?.includes(questionId);
+    if (!wrong) return { success: false, error: "記録が見つかりませんでした。" };
+    await addExamMistakes(exam, result.tryId, [questionId]);
+    return { success: true };
+  } catch (error) {
+    console.error("ADD_TO_NOTEBOOK_FAILURE:", error);
+    return { success: false, error: "ノートに入れられなかった。もう一度押してね。" };
+  }
+}
+
+/** お父さん: 解いた記録を1件消す（写真と、この回で間違いノートに入った分も消す） */
 export async function deleteTry(tryId: string): Promise<Done> {
   try {
     if (!(await hasRole("parent"))) return { success: false, error: LOCKED_MESSAGE };
     const result = await getTry(String(tryId));
     if (!result) return { success: false, error: "記録が見つかりませんでした。" };
+    await removeExamMistakes(result.examId, result.tryId);
     for (const url of result.photos ?? []) {
       await s3.send(new DeleteObjectCommand({ Bucket: S3_BUCKET_NAME, Key: photoKey(url) }));
     }

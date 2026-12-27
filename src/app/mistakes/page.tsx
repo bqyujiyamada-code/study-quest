@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { getMistakes } from "@/app/actions/mistakes";
-import { MISTAKE_KINDS, MISTAKE_SUBJECTS, getMistakeKindLabel, getMistakeSubjectLabel, reviewRank, type Mistake, type MistakeSubject } from "@/lib/mistakes";
+import { MISTAKE_KINDS, MISTAKE_SUBJECTS, getMistakeKindLabel, getMistakeSubjectLabel, isEssaySubject, reviewRank, type Mistake, type MistakeSubject } from "@/lib/mistakes";
 import { KNOWLEDGE_USER_ID } from "@/lib/user";
 import { styles } from "./styles";
 
@@ -15,6 +15,7 @@ function lastResultLabel(m: Mistake) {
 
 function MistakeCard({ m }: { m: Mistake }) {
   const result = lastResultLabel(m);
+  const phrase = m.exam?.phrase ?? m.explanation?.phrase;
   return (
     <Link href={`/mistakes/${m.cardId}`} style={styles.card}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: "0.8rem", color: "#64748b" }}>
@@ -22,9 +23,9 @@ function MistakeCard({ m }: { m: Mistake }) {
         <span style={{ color: result.color, fontWeight: "bold" }}>{m.graduated ? "🎓 卒業" : result.text}</span>
       </div>
       <div style={{ fontWeight: "bold", fontSize: "1.05rem", margin: "6px 0 4px" }}>{m.question}</div>
-      <div style={{ fontSize: "0.82rem" }}>{getMistakeKindLabel(m.kind)}</div>
-      {m.reviewStatus === "approved" && m.explanation?.phrase && (
-        <div style={{ marginTop: 6, fontSize: "0.85rem", color: "#4338ca" }}>🎵 {m.explanation.phrase}</div>
+      {(m.kind || !isEssaySubject(m.subject)) && <div style={{ fontSize: "0.82rem" }}>{getMistakeKindLabel(m.kind) || "❔ 間違いの種類をえらぼう"}</div>}
+      {m.reviewStatus === "approved" && phrase && (
+        <div style={{ marginTop: 6, fontSize: "0.85rem", color: "#4338ca" }}>🎵 {phrase}</div>
       )}
     </Link>
   );
@@ -53,7 +54,7 @@ export default function MistakesPage() {
   );
   const active = filtered
     .filter((m) => !m.graduated)
-    .sort((a, b) => reviewRank(a) - reviewRank(b) || b.createdAt.localeCompare(a.createdAt));
+    .sort((a, b) => reviewRank(a) - reviewRank(b) || b.createdAt.localeCompare(a.createdAt) || a.cardId.localeCompare(b.cardId));
   const graduated = filtered.filter((m) => m.graduated);
 
   const kindCounts = MISTAKE_KINDS.map((k) => ({ ...k, count: filtered.filter((m) => m.kind === k.id).length }));

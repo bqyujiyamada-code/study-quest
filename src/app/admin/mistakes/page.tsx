@@ -42,9 +42,30 @@ function Editor({ m, onDone }: { m: Mistake; onDone: () => void }) {
   const [e, setE] = useState<MistakeExplanation>(m.explanation ?? EMPTY);
   const [stepsText, setStepsText] = useState((m.explanation?.steps ?? []).join("\n"));
   const [keyPointsText, setKeyPointsText] = useState(keyPointsToText(m.explanation?.keyPoints));
-  const [kind, setKind] = useState<MistakeKind>(m.kind);
+  const [kind, setKind] = useState<MistakeKind>(m.kind ?? "method");
   const [busy, setBusy] = useState("");
   const essay = isEssaySubject(m.subject);
+
+  const remove = async () => {
+    if (!confirm(`「${m.school} ${m.year} ${m.question}」を削除しますか？${m.exam ? "過去問と解いた記録は残ります。" : "写真も消えます。"}`)) return;
+    setBusy("削除中...");
+    const res = await deleteMistake(KNOWLEDGE_USER_ID, m.cardId);
+    setBusy("");
+    if (!res.success) return alert(res.error);
+    onDone();
+  };
+  const removeButton = <button onClick={remove} disabled={!!busy} style={{ ...styles.chip, color: "#dc2626", borderColor: "#fecaca" }}>🗑 削除</button>;
+
+  // 過去問から入ったものは、解説が確かめずみなので直すところがない
+  if (m.exam) {
+    return (
+      <div style={{ marginTop: 12, fontSize: "0.88rem" }}>
+        <p>過去問から入ったカードです。解説は過去問のものをそのまま使います。</p>
+        <p><Link href={`/mistakes/${m.cardId}`}>娘さんの画面で見る</Link></p>
+        {busy ? <div style={styles.status}>⏳ {busy}</div> : removeButton}
+      </div>
+    );
+  }
 
   const field = (key: TextKey, label: string, rows = 3) => (
     <div>
@@ -68,15 +89,6 @@ function Editor({ m, onDone }: { m: Mistake; onDone: () => void }) {
     if (!confirm("AIの説明を作り直しますか？今の説明は上書きされ、下書きに戻ります。")) return;
     setBusy("AIが作り直し中（30秒ほど）...");
     const res = await regenerateExplanation(KNOWLEDGE_USER_ID, m.cardId);
-    setBusy("");
-    if (!res.success) return alert(res.error);
-    onDone();
-  };
-
-  const remove = async () => {
-    if (!confirm(`「${m.school} ${m.year} ${m.question}」を削除しますか？写真も消えます。`)) return;
-    setBusy("削除中...");
-    const res = await deleteMistake(KNOWLEDGE_USER_ID, m.cardId);
     setBusy("");
     if (!res.success) return alert(res.error);
     onDone();
@@ -122,7 +134,7 @@ function Editor({ m, onDone }: { m: Mistake; onDone: () => void }) {
           <button onClick={() => save(true)} style={{ ...styles.primary, flex: "1 1 100%", background: "#16a34a" }}>✅ OK（娘の画面に出す）</button>
           <button onClick={() => save(false)} style={styles.chip}>下書きのまま保存</button>
           <button onClick={regenerate} style={styles.chip}>🔄 AIで作り直す</button>
-          <button onClick={remove} style={{ ...styles.chip, color: "#dc2626", borderColor: "#fecaca" }}>🗑 削除</button>
+          {removeButton}
         </div>
       )}
     </div>
