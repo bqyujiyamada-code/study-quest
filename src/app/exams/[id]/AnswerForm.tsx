@@ -61,12 +61,14 @@ function FieldInput({ q, field, value, onChange }: { q: ExamQuestionPublic; fiel
     );
   }
   const number = field.type === "number";
+  const long = !number && field.max > 6;
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+      {!number && field.prefix && <b>{field.prefix}</b>}
       <input aria-label={name} value={value} onChange={(e) => onChange(e.target.value)} inputMode={number ? "numeric" : "text"}
-        autoCapitalize="characters" autoComplete="off" maxLength={number ? 6 : 12}
-        style={{ ...styles.input, width: number ? 100 : 160 }} />
-      {number && field.unit}
+        autoCapitalize="characters" autoComplete="off" maxLength={number ? 6 : 30}
+        style={{ ...styles.input, width: number ? 100 : long ? 210 : 160 }} />
+      {number ? field.unit : field.suffix && <b>{field.suffix}</b>}
     </span>
   );
 }

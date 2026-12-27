@@ -6,7 +6,7 @@ export const EXAM_TRY_PREFIX = "examtry_"; // 解いた記録
 export type ExamField =
   | { key: string; type: "choice"; label: string; options: string[] }
   | { key: string; type: "number"; label: string; unit: string }
-  | { key: string; type: "letters"; label: string; max: number }
+  | { key: string; type: "letters"; label: string; max: number; prefix?: string; suffix?: string } // prefix・suffix は、解答用紙にはじめから書いてある字
   // 周る順番。S→A→Ⓑ→S を "SAB*S" と持つ（* は直前の記号に○）
   | { key: string; type: "route"; label: string; circle: boolean }
   // 説明を書く欄。機械では採点せず、お父さんが決める
@@ -61,6 +61,7 @@ export type ExamQuestion = ExamQuestionPublic & {
   title: string;
   accept: ExamAnswer[]; // どれか1つの組と全部の欄が合えば正解
   essay?: EssaySpec; // 作文の問題だけ
+  notSameAs?: string; // この id の問題と同じ答えなら不正解（「2つ書きましょう」の2つ目）
   check?: string[]; // 説明の問題だけ。お父さんが見るところ
   answer: string;
   phrase: string;
@@ -175,7 +176,13 @@ export function normalizeAnswer(field: ExamField, value: unknown) {
     const digits = text.replace(field.unit, "").replace(/[\s,分]/g, "");
     return /^\d+$/.test(digits) ? String(Number(digits)) : digits;
   }
-  if (field.type === "letters") return text.toUpperCase().replace(/[^A-Z]/g, "");
+  if (field.type === "letters") {
+    const letters = text.toUpperCase().replace(/[^A-Z]/g, "");
+    // はじめから書いてある字も入れてくれたときは、取りのぞく
+    const start = field.prefix && letters.startsWith(field.prefix) ? field.prefix.length : 0;
+    const end = field.suffix && letters.endsWith(field.suffix) ? field.suffix.length : 0;
+    return letters.slice(start, Math.max(start, letters.length - end));
+  }
   if (field.type === "route") return text.toUpperCase().replace(/[^A-Z*]/g, "");
   return text;
 }
@@ -190,7 +197,8 @@ export function gradeExam(questions: ExamQuestion[], answers: ExamAnswers) {
   const correct: Record<string, boolean> = {};
   const pending: string[] = [];
   for (const q of questions) {
-    const matched = q.accept.some((a) => q.fields.every((f) => f.type === "text" || normalizeAnswer(f, a[f.key]) === answers[q.id]?.[f.key]));
+    const repeated = q.notSameAs && q.fields.every((f) => answers[q.id]?.[f.key] === answers[q.notSameAs!]?.[f.key]);
+    const matched = !repeated && q.accept.some((a) => q.fields.every((f) => f.type === "text" || normalizeAnswer(f, a[f.key]) === answers[q.id]?.[f.key]));
     if (matched && needsJudge(q, answers)) pending.push(q.id);
     correct[q.id] = matched && !q.fields.some((f) => f.type === "text");
   }
@@ -225,6 +233,7 @@ export function routeTokens(value: string) {
 export function showAnswer(field: ExamField, value: string | undefined) {
   if (!value) return "（空らん）";
   if (field.type === "number") return `${value.replace(field.unit, "")}${field.unit}`; // 「7回」と入れても「7回回」にしない
+  if (field.type === "letters") return `${field.prefix ?? ""}${normalizeAnswer(field, value)}${field.suffix ?? ""}`;
   if (field.type === "route") {
     // 丸で囲んだ文字（Ⓐ = U+24B6）
     return routeTokens(value).map((t) => (t[1] ? String.fromCodePoint(0x24b6 + t.charCodeAt(0) - 65) : t[0])).join("→");
