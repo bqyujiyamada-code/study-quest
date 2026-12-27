@@ -30,8 +30,9 @@ export type ExamAnswers = Record<string, ExamAnswer>; // 設問の id → 答え
 
 // 作文の採点の基準（問題用紙にあるもの）。key が length の項目は字数
 export type RubricItem = { key: string; label: string; levels: { points: number; text: string }[] };
-// word は、ますとは別のらんの名前。parts は、1問の中でますが分かれているときの、それぞれの名前
-export type EssaySpec = { min: number; max: number; word?: string; parts?: string[]; note?: string; rubric: RubricItem[] };
+// word は、ますとは別のらんの名前。parts は、1問の中でますが分かれているときの、それぞれの名前。
+// free は、ますのない広いらんに書く問題（字数の決まりがなく、min・max と字数の項目を持たない）
+export type EssaySpec = { min?: number; max?: number; free?: boolean; word?: string; parts?: string[]; note?: string; rubric: RubricItem[] };
 
 // 字の直し。wrong は答案に書いてある言葉、right は正しい書き方
 export type Typo = { wrong: string; right: string; note: string };
@@ -115,7 +116,7 @@ export function countChars(text: string) {
 // ますが分かれている問題は、全部が指定どおりのときだけ点になる
 export function lengthPoints(essay: EssaySpec, counts: number[]) {
   const top = essay.rubric.find((r) => r.key === "length")?.levels[0].points ?? 0;
-  return counts.every((n) => n >= essay.min && n <= essay.max) ? top : 0;
+  return counts.every((n) => n >= (essay.min ?? 0) && n <= (essay.max ?? Infinity)) ? top : 0;
 }
 
 export function cleanTypos(raw: unknown): Typo[] {

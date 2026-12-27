@@ -41,7 +41,9 @@ const cellsText = (a: Record<string, unknown>) =>
 // そのため、意味を考えさせずに1ますずつ写すだけの読み取りを、先に別に行う
 async function readSheets(questions: ExamQuestion[], photos: SheetPhoto[]) {
   const ids = questions.flatMap(sheetIds);
-  const words = questions.filter((q) => q.essay?.word).map((q) => `- ますとは別に「${q.essay!.word}」のらんがある。そこに書いてある言葉や数字を、${sheetIds(q)[0]} の word に入れる\n`);
+  const words = questions.filter((q) => q.essay?.word).map((q) => `- ますとは別に「${q.essay!.word}」のらんがある。そこに書いてある言葉や数字を、${sheetIds(q)[0]} の word に入れる。印刷された名前から丸で囲んで選ぶ形なら、丸で囲んだものだけを入れる\n`);
+  const free = questions.filter((q) => q.essay?.free).flatMap(sheetIds);
+  if (free.length) words.push(`- ${free.join("、")} は、ますのない広いらん。書いてある1行を rows の1行とし、同じように1字ずつ入れる\n`);
   const prompt = `写真は、小学生が解答用紙のます（横書き、1行15ます）に手書きした答案です。文章として読まず、ますの中の字の形だけを、左上から1ますずつ書き写してください。
 これは誤字を見つけるための作業です。答案には、まちがった漢字、ぬけた字、「は」と「わ」の取りちがえなどが入っていることがあります。正しい言葉に直して写すと、まちがいが見つからなくなります。
 - 漢字は、部首と右側の形をよく見て、似た字と見分ける
