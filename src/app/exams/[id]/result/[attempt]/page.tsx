@@ -1,16 +1,20 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requirePage } from "@/lib/auth";
+import { getRole, requirePage } from "@/lib/auth";
 import { getExam, getTry } from "@/lib/examStore";
-import { groupBySection, showAnswer } from "@/lib/exams";
+import { groupBySection, isEssayExam, showAnswer } from "@/lib/exams";
 import { styles } from "@/app/mistakes/styles";
 import { QuestionExplanation } from "../../QuestionExplanation";
+import { DeleteTry } from "../../DeleteTry";
+import { EssayResult } from "../../EssayResult";
 
 export default async function ExamResultPage({ params }: { params: Promise<{ id: string; attempt: string }> }) {
   await requirePage("kid", "exams");
   const { id, attempt } = await params;
-  const [exam, result] = await Promise.all([getExam(id), getTry(attempt)]);
+  const [exam, result, role] = await Promise.all([getExam(id), getTry(attempt), getRole()]);
   if (!exam || !result || result.examId !== exam.examId) notFound();
+  const parent = role === "parent";
+  if (isEssayExam(exam)) return <EssayResult exam={exam} result={result} parent={parent} />;
   const groups = groupBySection(exam.questions);
   const sum = (qs: typeof exam.questions) => qs.reduce((n, q) => n + q.points, 0);
   const got = (qs: typeof exam.questions) => sum(qs.filter((q) => result.correct[q.id]));
@@ -51,6 +55,7 @@ export default async function ExamResultPage({ params }: { params: Promise<{ id:
           </div>
         </section>
       ))}
+      {parent && <DeleteTry examId={exam.examId} tryId={result.tryId} />}
     </div>
   );
 }

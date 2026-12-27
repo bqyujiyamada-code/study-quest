@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requirePage } from "@/lib/auth";
 import { listExams, listTries } from "@/lib/examStore";
+import { scoreLabel } from "@/lib/exams";
 import { styles } from "@/app/mistakes/styles";
 
 export default async function ExamsPage() {
@@ -19,7 +20,7 @@ export default async function ExamsPage() {
               <div style={{ fontSize: "0.8rem", color: "#64748b" }}>{e.school}・{e.minutes}分</div>
               <div style={{ fontWeight: "bold", fontSize: "1.05rem", margin: "4px 0" }}>{e.year} {e.subject}</div>
               <div style={{ fontSize: "0.85rem" }}>
-                {mine.length === 0 ? "まだ解いていない" : `${mine.length}回解いた・前回 ${mine[0].score}点`}
+                {mine.length === 0 ? "まだ解いていない" : `${mine.length}回解いた・前回 ${scoreLabel(mine[0])}`}
               </div>
             </Link>
           );

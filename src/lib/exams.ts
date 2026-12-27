@@ -13,6 +13,24 @@ export type ExamField =
 export type ExamAnswer = Record<string, string>; // 欄の key → 書いた答え
 export type ExamAnswers = Record<string, ExamAnswer>; // 設問の id → 答え
 
+// 作文の採点の基準（問題用紙にあるもの）。key が length の項目は字数
+export type RubricItem = { key: string; label: string; levels: { points: number; text: string }[] };
+export type EssaySpec = { min: number; max: number; word?: string; note?: string; rubric: RubricItem[] };
+
+// 字の直し。wrong は答案に書いてある言葉、right は正しい書き方
+export type Typo = { wrong: string; right: string; note: string };
+
+// AI の仮の採点。points が null のものは AI が決められなかった項目
+export type EssayAi = {
+  text: string;
+  word: string;
+  items: Record<string, { points: number | null; reason: string }>;
+  comment: string;
+  typos?: Typo[];
+};
+// お父さんが決めた点とひとこと。typos は、お父さんが確かめたものだけ
+export type EssayGrade = { points: Record<string, number>; comment: string; typos?: Typo[] };
+
 // 娘の入力画面に渡してよいもの（正解と解説を含まない）
 export type ExamQuestionPublic = {
   id: string;
@@ -26,6 +44,7 @@ export type ExamQuestionPublic = {
 export type ExamQuestion = ExamQuestionPublic & {
   title: string;
   accept: ExamAnswer[]; // どれか1つの組と全部の欄が合えば正解
+  essay?: EssaySpec; // 作文の問題だけ
   answer: string;
   phrase: string;
   summary: string;
@@ -51,9 +70,58 @@ export type ExamTry = {
   examId: string;
   answers: ExamAnswers;
   correct: Record<string, boolean>;
-  score: number;
+  score?: number; // 作文は、お父さんが採点するまで無い
   createdAt: string;
+  // ここから下は作文だけ
+  photos?: string[];
+  ai?: Record<string, EssayAi>;
+  aiError?: string;
+  grades?: Record<string, EssayGrade>;
 };
+
+export function isEssayExam(exam: Exam) {
+  return exam.questions.some((q) => q.essay);
+}
+
+export function scoreLabel(t: ExamTry) {
+  return t.score === undefined ? "採点待ち" : `${t.score}点`;
+}
+
+// 原稿用紙の字数。2けたの数字は1ますに書くので1字と数える
+export function countChars(text: string) {
+  return [...text.normalize("NFC").replace(/\s/g, "").replace(/[0-9]{2}/g, "0")].length;
+}
+
+export function lengthPoints(essay: EssaySpec, count: number) {
+  const top = essay.rubric.find((r) => r.key === "length")?.levels[0].points ?? 0;
+  return count >= essay.min && count <= essay.max ? top : 0;
+}
+
+export function cleanTypos(raw: unknown): Typo[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((t) => ({ wrong: String(t?.wrong ?? "").trim().slice(0, 60), right: String(t?.right ?? "").trim().slice(0, 60), note: String(t?.note ?? "").trim().slice(0, 200) }))
+    .filter((t) => t.wrong && t.right && t.wrong !== t.right)
+    .slice(0, 30);
+}
+
+// お父さんの採点を確かめて合計する。基準にない点・抜けた項目があれば null
+export function totalGrades(questions: ExamQuestion[], raw: Record<string, EssayGrade>) {
+  const grades: Record<string, EssayGrade> = {};
+  let score = 0;
+  for (const q of questions) {
+    if (!q.essay) continue;
+    const points: Record<string, number> = {};
+    for (const r of q.essay.rubric) {
+      const p = raw?.[q.id]?.points?.[r.key];
+      if (!r.levels.some((l) => l.points === p)) return null;
+      points[r.key] = p;
+      score += p;
+    }
+    grades[q.id] = { points, comment: String(raw[q.id].comment ?? "").trim().slice(0, 1000), typos: cleanTypos(raw[q.id].typos) };
+  }
+  return { grades, score };
+}
 
 export const ROUTE_LETTERS = ["S", "A", "B", "C", "D", "E", "F"];
 

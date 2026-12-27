@@ -2,9 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getRole, requirePage } from "@/lib/auth";
 import { getExam, listTries } from "@/lib/examStore";
-import { toPublicQuestion } from "@/lib/exams";
+import { isEssayExam, scoreLabel, toPublicQuestion } from "@/lib/exams";
 import { styles } from "@/app/mistakes/styles";
 import { AnswerForm } from "./AnswerForm";
+import { EssayForm } from "./EssayForm";
 import { PageImages } from "./PageImages";
 
 const dateLabel = (iso: string) =>
@@ -33,8 +34,17 @@ export default async function ExamPage({ params }: { params: Promise<{ id: strin
         <PageImages urls={exam.pageImages} pages={exam.pageImages.map((_, i) => i + 1)} />
       </details>
 
-      <h2 style={styles.section}>2. 解答用紙に書いた答えを、そのまま入れる</h2>
-      <AnswerForm examId={exam.examId} questions={exam.questions.map(toPublicQuestion)} />
+      {isEssayExam(exam) ? (
+        <>
+          <h2 style={styles.section}>2. 解答用紙の写真を送る</h2>
+          <EssayForm examId={exam.examId} />
+        </>
+      ) : (
+        <>
+          <h2 style={styles.section}>2. 解答用紙に書いた答えを、そのまま入れる</h2>
+          <AnswerForm examId={exam.examId} questions={exam.questions.map(toPublicQuestion)} />
+        </>
+      )}
 
       {tries.length > 0 && (
         <>
@@ -42,7 +52,7 @@ export default async function ExamPage({ params }: { params: Promise<{ id: strin
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {tries.map((t) => (
               <Link key={t.tryId} href={`/exams/${exam.examId}/result/${t.tryId}`} style={styles.card}>
-                <b>{t.score}点</b>　<span style={{ fontSize: "0.85rem", color: "#64748b" }}>{dateLabel(t.createdAt)}</span>
+                <b>{scoreLabel(t)}</b>　<span style={{ fontSize: "0.85rem", color: "#64748b" }}>{dateLabel(t.createdAt)}</span>
               </Link>
             ))}
           </div>

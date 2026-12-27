@@ -19,8 +19,8 @@ export function QuestionExplanation({ q, pageImages }: { q: ExamQuestion; pageIm
         </details>
       ))}
       <details className={styles.answer}>
-        <summary>答えを見る</summary>
-        <div><b>{q.answer}</b></div>
+        <summary>{q.essay ? "答えの例を見る" : "答えを見る"}</summary>
+        <div>{q.essay ? q.answer : <b>{q.answer}</b>}</div>
       </details>
       <details>
         <summary>気をつけたいところ</summary>

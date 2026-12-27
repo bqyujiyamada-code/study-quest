@@ -6,7 +6,7 @@ import { CLOUDFRONT_DOMAIN } from "@/lib/s3";
 const PHOTO_ROUTE = "/api/photo/";
 
 export function isPhotoKey(key: string) {
-  return /^(mistakes\/[\w-]+\/[\w-]+\.(jpg|png)|exams\/[\w-]+\/[\w-]+\.(png|pdf))$/.test(key);
+  return /^(mistakes\/[\w-]+\/[\w-]+\.(jpg|png)|exams\/[\w-]+\/[\w-]+\.(png|pdf)|answers\/[\w-]+\/[\w-]+\.jpg)$/.test(key);
 }
 
 export function photoUrl(key: string) {
