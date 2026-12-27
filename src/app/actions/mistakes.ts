@@ -4,7 +4,10 @@ import { DeleteCommand, GetCommand, PutCommand, QueryCommand, UpdateCommand } fr
 import { DeleteObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { db } from "@/lib/db";
-import { s3, S3_BUCKET_NAME, CLOUDFRONT_DOMAIN } from "@/lib/s3";
+import { randomUUID } from "crypto";
+import { LOCKED_MESSAGE, getRole, hasRole } from "@/lib/auth";
+import { fetchPhoto, photoKey, photoUrl } from "@/lib/photos";
+import { s3, S3_BUCKET_NAME } from "@/lib/s3";
 import {
   MISTAKE_ID_PREFIX,
   MISTAKE_KINDS,
@@ -38,9 +41,9 @@ async function uploadImages(cardId: string, label: string, files: File[]) {
     const buffer = Buffer.from(await file.arrayBuffer());
     const mimeType = file.type || "image/jpeg";
     const ext = mimeType === "image/png" ? "png" : "jpg";
-    const key = `${S3_PREFIX}/${cardId}/${label}-${i + 1}.${ext}`;
+    const key = `${S3_PREFIX}/${cardId}/${label}-${i + 1}-${randomUUID()}.${ext}`;
     await s3.send(new PutObjectCommand({ Bucket: S3_BUCKET_NAME, Key: key, Body: buffer, ContentType: mimeType }));
-    urls.push(`https://${CLOUDFRONT_DOMAIN}/${key}`);
+    urls.push(photoUrl(key));
     inputs.push({ buffer, mimeType });
   }
   return { urls, inputs };
@@ -49,7 +52,7 @@ async function uploadImages(cardId: string, label: string, files: File[]) {
 async function fetchImages(urls: string[]): Promise<ImageInput[]> {
   return Promise.all(
     urls.map(async (url) => {
-      const res = await fetch(url);
+      const res = await fetchPhoto(photoKey(url));
       if (!res.ok) throw new Error(`画像を読み込めませんでした (${res.status})`);
       return { buffer: Buffer.from(await res.arrayBuffer()), mimeType: res.headers.get("content-type") || "image/jpeg" };
     }),
@@ -181,6 +184,7 @@ ${params.memo ? `本人のひとこと: ${params.memo}\n` : ""}
  */
 export async function createMistake(formData: FormData): Promise<Result<{ cardId: string }>> {
   try {
+    if (!(await hasRole("kid"))) return { success: false, error: LOCKED_MESSAGE };
     const userId = String(formData.get("userId") ?? "");
     const school = String(formData.get("school") ?? "").trim();
     const year = String(formData.get("year") ?? "").trim();
@@ -248,6 +252,7 @@ export async function createMistake(formData: FormData): Promise<Result<{ cardId
 
 export async function getMistakes(userId: string): Promise<Result<Mistake[]>> {
   try {
+    if (!(await hasRole("kid"))) return { success: false, error: LOCKED_MESSAGE };
     const items: Mistake[] = [];
     let lastKey: Record<string, unknown> | undefined;
     do {
@@ -263,11 +268,21 @@ export async function getMistakes(userId: string): Promise<Result<Mistake[]>> {
       lastKey = res.LastEvaluatedKey;
     } while (lastKey);
     items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    return { success: true, data: items };
+    return { success: true, data: await Promise.all(items.map(forViewer)) };
   } catch (error) {
     console.error("GET_MISTAKES_FAILURE:", error);
     return { success: false, error: errorMessage(error, "読み込みに失敗しちゃった。") };
   }
+}
+
+// お父さんの確認が済むまで、AIの下書きは娘の画面に送らない
+async function forViewer(item: Mistake): Promise<Mistake> {
+  if (item.reviewStatus === "approved" || (await getRole()) === "parent") return item;
+  const visible = { ...item };
+  delete visible.explanation;
+  delete visible.aiKind;
+  delete visible.aiError;
+  return visible;
 }
 
 async function loadMistake(userId: string, cardId: string) {
@@ -278,9 +293,10 @@ async function loadMistake(userId: string, cardId: string) {
 
 export async function getMistake(userId: string, cardId: string): Promise<Result<Mistake>> {
   try {
+    if (!(await hasRole("kid"))) return { success: false, error: LOCKED_MESSAGE };
     const item = await loadMistake(userId, cardId);
     if (!item) return { success: false, error: "見つかりませんでした。" };
-    return { success: true, data: item };
+    return { success: true, data: await forViewer(item) };
   } catch (error) {
     console.error("GET_MISTAKE_FAILURE:", error);
     return { success: false, error: errorMessage(error, "読み込みに失敗しちゃった。") };
@@ -292,6 +308,7 @@ export async function getMistake(userId: string, cardId: string): Promise<Result
  */
 export async function recordAttempt(userId: string, cardId: string, solved: boolean): Promise<Result<Mistake>> {
   try {
+    if (!(await hasRole("kid"))) return { success: false, error: LOCKED_MESSAGE };
     const item = await loadMistake(userId, cardId);
     if (!item) return { success: false, error: "見つかりませんでした。" };
     const attempts = [...(item.attempts ?? []), { date: new Date().toISOString(), solved }];
@@ -305,7 +322,7 @@ export async function recordAttempt(userId: string, cardId: string, solved: bool
         ExpressionAttributeValues: { ":a": attempts, ":g": graduated, ":u": updatedAt },
       }),
     );
-    return { success: true, data: { ...item, attempts, graduated, updatedAt } };
+    return { success: true, data: await forViewer({ ...item, attempts, graduated, updatedAt }) };
   } catch (error) {
     console.error("RECORD_ATTEMPT_FAILURE:", error);
     return { success: false, error: errorMessage(error, "記録に失敗しちゃった。") };
@@ -321,6 +338,7 @@ export async function reviewMistake(
   changes: { explanation: MistakeExplanation; kind: MistakeKind; approve: boolean },
 ): Promise<Result> {
   try {
+    if (!(await hasRole("parent"))) return { success: false, error: LOCKED_MESSAGE };
     if (!isMistakeKind(changes.kind)) return { success: false, error: "種類が正しくありません。" };
     const item = await loadMistake(userId, cardId);
     if (!item) return { success: false, error: "見つかりませんでした。" };
@@ -349,6 +367,7 @@ export async function reviewMistake(
  */
 export async function regenerateExplanation(userId: string, cardId: string): Promise<Result> {
   try {
+    if (!(await hasRole("parent"))) return { success: false, error: LOCKED_MESSAGE };
     const item = await loadMistake(userId, cardId);
     if (!item) return { success: false, error: "見つかりませんでした。" };
     const [problem, myAnswer, answerKey] = await Promise.all([
@@ -385,12 +404,13 @@ export async function regenerateExplanation(userId: string, cardId: string): Pro
  */
 export async function deleteMistake(userId: string, cardId: string): Promise<Result> {
   try {
+    if (!(await hasRole("parent"))) return { success: false, error: LOCKED_MESSAGE };
     const item = await loadMistake(userId, cardId);
     if (!item) return { success: false, error: "見つかりませんでした。" };
     const urls = [...(item.problemImages ?? []), ...(item.myAnswerImages ?? []), ...(item.answerKeyImages ?? [])];
     for (const url of urls) {
       try {
-        const key = new URL(url).pathname.replace(/^\//, "");
+        const key = photoKey(url);
         await s3.send(new DeleteObjectCommand({ Bucket: S3_BUCKET_NAME, Key: key }));
       } catch (s3Error) {
         console.error("MISTAKE_IMAGE_DELETE_FAILURE (Non-blocking):", s3Error);

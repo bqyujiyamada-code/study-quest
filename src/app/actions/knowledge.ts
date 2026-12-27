@@ -129,6 +129,10 @@ export async function getKnowledgeCards(userId: string, subjectTag?: string) {
  */
 export async function deleteKnowledgeCard(userId: string, cardId: string) {
   try {
+    // 過去問の間違いは鍵つきの処理（deleteMistake）でだけ消す
+    if (String(cardId).startsWith(MISTAKE_ID_PREFIX)) {
+      return { success: false, error: "このカードはここでは消せません。" };
+    }
     if (!userId || !cardId) {
       return { success: false, error: "ユーザーIDまたはカードIDが足りません。" };
     }
