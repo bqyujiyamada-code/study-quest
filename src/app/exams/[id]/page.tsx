@@ -4,6 +4,8 @@ import { getRole, requirePage } from "@/lib/auth";
 import { getExam, listTries } from "@/lib/examStore";
 import { isEssayExam, scoreLabel, toPublicQuestion } from "@/lib/exams";
 import { styles } from "@/app/mistakes/styles";
+import { patternOf } from "@/lib/patterns";
+import { PatternQuiz } from "../PatternQuiz";
 import { AnswerForm } from "./AnswerForm";
 import { EssayForm } from "./EssayForm";
 import { PageImages } from "./PageImages";
@@ -34,6 +36,21 @@ export default async function ExamPage({ params }: { params: Promise<{ id: strin
       <details style={{ marginTop: 12 }}>
         <summary style={{ cursor: "pointer" }}>画面で問題を見る</summary>
         <PageImages urls={exam.pageImages} pages={exam.pageImages.map((_, i) => i + 1)} />
+      </details>
+
+      <details style={{ marginTop: 12 }}>
+        <summary style={{ cursor: "pointer" }}>何型か当てる練習をする</summary>
+        <p style={{ fontSize: "0.88rem", color: "#475569" }}>問題を読んで、型を当ててから、最初の一手だけ紙に書いてみよう。時間をはかって解くときは、開かないでね。</p>
+        {exam.questions.map((q) => {
+          const pattern = patternOf(exam.examId, q.id);
+          return pattern && (
+            <details key={q.id} style={{ ...styles.card, marginBottom: 8 }}>
+              <summary style={{ cursor: "pointer", fontWeight: "bold" }}>大問{q.id}</summary>
+              <PageImages urls={exam.pageImages} pages={q.pages} />
+              <PatternQuiz pattern={pattern} />
+            </details>
+          );
+        })}
       </details>
 
       {isEssayExam(exam) ? (

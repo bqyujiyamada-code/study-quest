@@ -68,7 +68,7 @@ export function EssayResult({ exam, result, parent, cards }: { exam: Exam; resul
               {card && <p style={{ margin: "8px 0", fontSize: "0.88rem" }}><Link href={`/mistakes/${card.cardId}`} style={{ color: "#1d4ed8" }}>📒 間違いノートに入っているよ。もう一度書いてみよう</Link></p>}
               <details>
                 <summary style={{ cursor: "pointer", color: "#1d4ed8" }}>解説を開く</summary>
-                <QuestionExplanation q={q} pageImages={exam.pageImages} />
+                <QuestionExplanation examId={exam.examId} q={q} pageImages={exam.pageImages} />
               </details>
             </div>
           );

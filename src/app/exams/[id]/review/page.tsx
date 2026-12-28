@@ -16,7 +16,7 @@ export default async function ExamReviewPage({ params }: { params: Promise<{ id:
       {exam.questions.map((q) => (
         <section key={q.id} style={{ ...styles.card, marginBottom: 12 }}>
           <b>大問{q.id} {q.title}</b>（{q.points}点）
-          <QuestionExplanation q={q} pageImages={exam.pageImages} />
+          <QuestionExplanation examId={exam.examId} q={q} pageImages={exam.pageImages} />
         </section>
       ))}
     </div>

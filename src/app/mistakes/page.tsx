@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { getMistakes } from "@/app/actions/mistakes";
 import { MISTAKE_KINDS, MISTAKE_SUBJECTS, getMistakeKindLabel, getMistakeSubjectLabel, isEssaySubject, reviewRank, type Mistake, type MistakeSubject } from "@/lib/mistakes";
+import { PATTERNS, patternOf, type PatternId } from "@/lib/patterns";
 import { KNOWLEDGE_USER_ID } from "@/lib/user";
 import { styles } from "./styles";
 
@@ -31,12 +32,15 @@ function MistakeCard({ m }: { m: Mistake }) {
   );
 }
 
+const patternIdOf = (m: Mistake) => patternOf(m.exam?.examId, m.exam?.questionId)?.id;
+
 export default function MistakesPage() {
   const [items, setItems] = useState<Mistake[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [subject, setSubject] = useState<MistakeSubject | "all">("all");
   const [school, setSchool] = useState("all");
+  const [pattern, setPattern] = useState<PatternId | null>(null);
   const [showGraduated, setShowGraduated] = useState(false);
 
   useEffect(() => {
@@ -52,10 +56,14 @@ export default function MistakesPage() {
   const filtered = items.filter(
     (m) => (subject === "all" || m.subject === subject) && (school === "all" || m.school === school),
   );
-  const active = filtered
+  const patternCounts = PATTERNS.map((p) => ({ ...p, count: filtered.filter((m) => patternIdOf(m) === p.id).length })).filter((p) => p.count > 0);
+  // 教科や学校を変えて、選んだ型の問題がなくなったら、しぼりこみをやめる
+  const picked = patternCounts.find((p) => p.id === pattern);
+  const shown = picked ? filtered.filter((m) => patternIdOf(m) === picked.id) : filtered;
+  const active = shown
     .filter((m) => !m.graduated)
     .sort((a, b) => reviewRank(a) - reviewRank(b) || b.createdAt.localeCompare(a.createdAt) || a.cardId.localeCompare(b.cardId));
-  const graduated = filtered.filter((m) => m.graduated);
+  const graduated = shown.filter((m) => m.graduated);
 
   const kindCounts = MISTAKE_KINDS.map((k) => ({ ...k, count: filtered.filter((m) => m.kind === k.id).length }));
   const maxCount = Math.max(1, ...kindCounts.map((k) => k.count));
@@ -100,12 +108,23 @@ export default function MistakesPage() {
               </div>
             ))}
           </div>
+          {patternCounts.length > 0 && (
+            <>
+              <h2 style={styles.section}>過去問の型（押すと、その型だけになるよ）</h2>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                {patternCounts.map((p) => (
+                  <button key={p.id} aria-pressed={picked?.id === p.id} onClick={() => setPattern(picked?.id === p.id ? null : p.id)}
+                    style={{ ...styles.chip, color: "#1e293b", ...(picked?.id === p.id ? styles.chipOn : {}) }}>{p.mark} {p.label} {p.count}問</button>
+                ))}
+              </div>
+            </>
+          )}
         </>
       )}
 
       {!loading && (
         <>
-          <h2 style={styles.section}>解き直す問題（{active.length}）</h2>
+          <h2 style={styles.section}>解き直す問題{picked && `・${picked.label}`}（{active.length}）</h2>
           {active.length === 0 && <p style={{ color: "#64748b", fontSize: "0.9rem" }}>いまは解き直す問題はないよ。</p>}
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {active.map((m) => <MistakeCard key={m.cardId} m={m} />)}

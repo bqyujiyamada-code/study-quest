@@ -1,13 +1,17 @@
 import type { ExamQuestion } from "@/lib/exams";
+import { patternOf } from "@/lib/patterns";
+import { PatternTag } from "../PatternTag";
 import { PageImages } from "./PageImages";
 import styles from "./explanation.module.css";
 
 // 解説。手順は1つずつ開く（html は自分たちで作って DB に入れたもの）
-export function QuestionExplanation({ q, pageImages }: { q: ExamQuestion; pageImages: string[] }) {
+export function QuestionExplanation({ examId, q, pageImages }: { examId: string; q: ExamQuestion; pageImages: string[] }) {
+  const pattern = patternOf(examId, q.id);
   return (
     <div className={styles.root}>
       <p className={styles.phrase}>🎵 {q.phrase}</p>
       <p>{q.summary}</p>
+      {pattern && <PatternTag pattern={pattern} />}
       <details>
         <summary>問題をもう一度見る</summary>
         <div><PageImages urls={pageImages} pages={q.pages} /></div>

@@ -59,7 +59,7 @@ export default async function ExamResultPage({ params }: { params: Promise<{ id:
                   {!ok && !wait && <NotebookLink tryId={result.tryId} questionId={q.id} card={card && { cardId: card.cardId, kind: card.kind }} />}
                   <details>
                     <summary style={{ cursor: "pointer", color: "#1d4ed8" }}>解説を開く</summary>
-                    <QuestionExplanation q={q} pageImages={exam.pageImages} />
+                    <QuestionExplanation examId={exam.examId} q={q} pageImages={exam.pageImages} />
                   </details>
                 </div>
               );

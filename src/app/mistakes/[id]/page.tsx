@@ -8,6 +8,8 @@ import { GRADUATE_STREAK, getMistakeKindLabel, getMistakeSubjectLabel, isEssaySu
 import type { ExamQuestion } from "@/lib/exams";
 import { KNOWLEDGE_USER_ID } from "@/lib/user";
 import { styles } from "../styles";
+import { patternOf } from "@/lib/patterns";
+import { PatternQuiz } from "@/app/exams/PatternQuiz";
 import { ExplanationView } from "../ExplanationView";
 import { KindPicker } from "../KindPicker";
 import { QuestionExplanation } from "@/app/exams/[id]/QuestionExplanation";
@@ -43,7 +45,7 @@ function ExamExplanation({ m }: { m: Mistake }) {
       <h2 style={styles.section}>解説</h2>
       {error && <p role="alert" style={{ color: "#b91c1c" }}>{error}</p>}
       {!data && !error && <p style={{ color: "#64748b" }}>読み込み中...</p>}
-      {data && <QuestionExplanation q={data.q} pageImages={data.pageImages} />}
+      {data && <QuestionExplanation examId={m.exam!.examId} q={data.q} pageImages={data.pageImages} />}
       <p style={{ fontSize: "0.88rem" }}><Link href={`/exams/${m.exam!.examId}/result/${lastTry}`} style={{ color: "#1d4ed8" }}>前に書いた答えと点を見る</Link></p>
     </>
   );
@@ -81,6 +83,7 @@ export default function MistakeDetailPage() {
   if (error) return <div style={styles.page}><Link href="/mistakes" style={styles.back}>← 間違いノートへ</Link><p>{error}</p></div>;
   if (!m) return <div style={styles.page}><p style={{ textAlign: "center", color: "#64748b" }}>読み込み中...</p></div>;
 
+  const pattern = patternOf(m.exam?.examId, m.exam?.questionId);
   const solvedStreak = (() => {
     let n = 0;
     for (let i = m.attempts.length - 1; i >= 0 && m.attempts[i].solved; i--) n++;
@@ -108,6 +111,7 @@ export default function MistakeDetailPage() {
 
       {!revealed && (
         <div style={{ marginTop: 16 }}>
+          {pattern && <PatternQuiz pattern={pattern} />}
           <p style={{ fontSize: "0.9rem", textAlign: "center" }}>{isEssaySubject(m.subject) ? "ノートにもう一度書いてみよう。前よりよく書けたかな？" : "ノートにもう一度解いてみよう。解けたかな？"}</p>
           <div style={{ display: "flex", gap: 10 }}>
             <button disabled={saving} onClick={() => record(true)} style={{ ...styles.primary, background: "#16a34a" }}>⭕ 解けた</button>
