@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { confirmEssay, regradeEssay } from "@/app/actions/exams";
-import type { EssayAi, EssayGrade, EssaySpec, Typo } from "@/lib/exams";
+import { essayPoints, type EssayAi, type EssayGrade, type EssaySpec, type Typo } from "@/lib/exams";
 import { styles } from "@/app/mistakes/styles";
 
 type Props = {
@@ -41,7 +41,7 @@ export function GradeForm({ examId, tryId, questions, ai, aiError, grades, noteb
 
   const all = questions.flatMap((q) => q.essay.rubric.map((r) => picked[q.id][r.key]));
   const left = all.filter((p) => p === undefined).length;
-  const total = all.reduce<number>((n, p) => n + (p ?? 0), 0);
+  const total = questions.reduce((n, q) => n + essayPoints(q.essay, picked[q.id]), 0);
 
   const run = async (label: string, work: () => Promise<{ success: true } | { success: false; error: string }>, done: () => void) => {
     setBusy(label);
@@ -92,7 +92,7 @@ export function GradeForm({ examId, tryId, questions, ai, aiError, grades, noteb
                   <label key={l.points} style={{ display: "flex", gap: 8, padding: "6px 0", fontSize: "0.88rem", cursor: "pointer" }}>
                     <input type="radio" name={`${q.id}-${r.key}`} checked={picked[q.id][r.key] === l.points}
                       onChange={() => setPicked({ ...picked, [q.id]: { ...picked[q.id], [r.key]: l.points } })} />
-                    <span><b>{l.points}点</b> {l.text}</span>
+                    <span>{!(q.essay.gate && r.key === "length") && <b>{l.points}点 </b>}{l.text}</span>
                   </label>
                 ))}
               </fieldset>

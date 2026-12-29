@@ -45,6 +45,7 @@ async function readSheets(questions: ExamQuestion[], photos: SheetPhoto[]) {
   const free = questions.filter((q) => q.essay?.free).flatMap(sheetIds);
   if (free.length) words.push(`- ${free.join("、")} は、ますのない広いらん。書いてある1行を rows の1行とし、同じように1字ずつ入れる\n`);
   for (const q of questions) if (q.essay?.sheet) words.push(`- ${sheetIds(q).join("、")} のらんの形: ${q.essay.sheet}\n`);
+  for (const q of questions) if (q.essay?.lead) words.push(`- ${q.id} の1行目に印刷されている「${q.essay.lead}」は書き写さず、手書きの字から始める\n`);
   const prompt = `写真は、小学生が解答用紙のます（横書き、1行15ます）に手書きした答案です。文章として読まず、ますの中の字の形だけを、左上から1ますずつ書き写してください。
 これは誤字を見つけるための作業です。答案には、まちがった漢字、ぬけた字、「は」と「わ」の取りちがえなどが入っていることがあります。正しい言葉に直して写すと、まちがいが見つからなくなります。
 - 漢字は、部首と右側の形をよく見て、似た字と見分ける
@@ -76,10 +77,11 @@ export async function gradeEssays(exam: Exam, photos: SheetPhoto[]): Promise<Rec
   const read = await readSheets(questions, photos);
   const sheets = Object.fromEntries(
     questions.map((q) => {
-      const texts = sheetIds(q).map((id) => read[id].text);
+      const lead = q.essay!.lead;
+      const texts = sheetIds(q).map((id) => (lead && read[id].text.startsWith(lead) ? read[id].text.slice(lead.length) : read[id].text));
       const parts = q.essay!.parts;
       const text = parts && texts.some(Boolean) ? parts.map((part, i) => `${part}: ${texts[i] || "（なし）"}`).join("\n") : texts.join("");
-      return [q.id, { text, word: read[sheetIds(q)[0]].word, counts: texts.map(countChars) }];
+      return [q.id, { text, word: read[sheetIds(q)[0]].word, counts: texts.map((t) => countChars(t, q.essay!.decimals)) }];
     }),
   );
   const spec = questions
@@ -88,7 +90,7 @@ export async function gradeEssays(exam: Exam, photos: SheetPhoto[]): Promise<Rec
         .filter((r) => r.key !== "length")
         .map((r) => `- "${r.key}"（${r.label}）\n${r.levels.map((l) => `  - ${l.points}点: ${l.text}`).join("\n")}`)
         .join("\n");
-      return `## 大問${q.id}「${q.title}」\n問い: ${q.summary}\n解答例（これと同じである必要はない）: ${q.answer}\n採点の基準:\n${rubric}\n${q.essay!.note ? `採点の注意: ${q.essay!.note}\n` : ""}${q.essay!.word ? `${q.essay!.word}のらん: ${sheets[q.id].word || "（なし）"}\n` : ""}答案: ${sheets[q.id].text || "（なし）"}`;
+      return `## 大問${q.id}「${q.title}」\n問い: ${q.summary}\n解答例（これと同じである必要はない）: ${q.answer}\n採点の基準:\n${rubric}\n${q.essay!.note ? `採点の注意: ${q.essay!.note}\n` : ""}${q.essay!.lead ? `答案の前に印刷されている書き出し: ${q.essay!.lead}\n` : ""}${q.essay!.word ? `${q.essay!.word}のらん: ${sheets[q.id].word || "（なし）"}\n` : ""}答案: ${sheets[q.id].text || "（なし）"}`;
     })
     .join("\n\n");
   const prompt = `あなたは公立中高一貫校の適性検査の作文を採点する、公平でていねいな先生です。

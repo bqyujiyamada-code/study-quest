@@ -108,9 +108,9 @@ export type Mistake = {
 
 export const examMistakePrefix = (examId: string) => `${MISTAKE_ID_PREFIX}exam_${examId}_`;
 
-// 2(5)① → mistake_exam_…_2-5-1（URL に使えるように、数字だけにする）
+// 2(5)① → mistake_exam_…_2-5-1、2(2)ア → …_2-2-30a2（URL に使えるように、かな・漢字は文字の番号にする）
 export const examMistakeId = (examId: string, questionId: string) =>
-  examMistakePrefix(examId) + (questionId.normalize("NFKC").match(/\d+/g) ?? []).join("-");
+  examMistakePrefix(examId) + (questionId.normalize("NFKC").match(/\d+|[ぁ-んァ-ヶ一-龠]/g) ?? []).map((s) => (/\d/.test(s) ? s : s.charCodeAt(0).toString(16))).join("-");
 
 // その回の ❌ を足した記録。もう入っている回なら undefined
 export function withMiss(card: Mistake, tryId: string, date: string): MistakeAttempt[] | undefined {

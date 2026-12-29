@@ -9,6 +9,8 @@ export type ExamField =
   | { key: string; type: "letters"; label: string; max: number; prefix?: string; suffix?: string } // prefix・suffix は、解答用紙にはじめから書いてある字
   // 1ますに1字ずつ書く答え（数字の列・ひらがな）
   | { key: string; type: "chars"; label: string; max: number; kind: "digits" | "kana" }
+  // 矢印などの記号を、順番に並べる。vertical は、上から下へ並べる答え
+  | { key: string; type: "arrows"; label: string; options: string[]; max: number; vertical?: boolean }
   // 当てはまるものを全部選ぶ。答えは、選択肢の順に「、」でつなぐ
   | { key: string; type: "multi"; label: string; options: string[] }
   // 周る順番。S→A→Ⓑ→S を "SAB*S" と持つ（* は直前の記号に○）
@@ -37,8 +39,10 @@ export type RubricItem = { key: string; label: string; levels: { points: number;
 // word は、ますとは別のらんの名前。parts は、1問の中でますが分かれているときの、それぞれの名前。
 // free は、ますのない広いらんに書く問題（字数の決まりがなく、min・max と字数の項目を持たない）
 // totalMin・totalMax は、parts を合わせた字数の決まり（字数の項目の2番目の点は「それぞれだけ決まりどおり」）。
+// gate は、字数が合わなければほかがよくても 0点になる問題（字数の項目は 1 か 0 で持ち、点には足さない）
+// lead は、ますにはじめから印刷してある書き出し（字数に入れない）。decimals は「49.0」のような数値も1字と数える問題
 // sheet は、写真から書き写すときの、らんの形の説明
-export type EssaySpec = { min?: number; max?: number; totalMin?: number; totalMax?: number; free?: boolean; sheet?: string; word?: string; parts?: string[]; note?: string; rubric: RubricItem[] };
+export type EssaySpec = { min?: number; max?: number; totalMin?: number; totalMax?: number; free?: boolean; gate?: boolean; lead?: string; decimals?: boolean; sheet?: string; word?: string; parts?: string[]; note?: string; rubric: RubricItem[] };
 
 // 字の直し。wrong は答案に書いてある言葉、right は正しい書き方
 export type Typo = { wrong: string; right: string; note: string };
@@ -71,6 +75,7 @@ export type ExamQuestion = ExamQuestionPublic & {
   partial?: { points: number; accept: ExamAnswer[] }[]; // 全部は合っていないが、点がもらえる答え
   perChar?: number; // chars の欄だけの問題。場所と字が合っていれば、1字ごとにこの点
   notSameAs?: string; // この id の問題と同じ答えなら不正解（「2つ書きましょう」の2つ目）
+  judgePoints?: number[]; // 説明の問題だけ。満点と0点のほかに、お父さんがつけられる点
   check?: string[]; // 説明の問題だけ。お父さんが見るところ
   answer: string;
   phrase: string;
@@ -119,8 +124,14 @@ export function scoreLabel(t: ExamTry) {
 }
 
 // 原稿用紙の字数。2けたの数字は1ますに書くので1字と数える
-export function countChars(text: string) {
-  return [...text.normalize("NFC").replace(/\s/g, "").replace(/[0-9]{2}/g, "0")].length;
+export function countChars(text: string, decimals = false) {
+  return [...text.normalize("NFC").replace(/\s/g, "").replace(decimals ? /[0-9]+(\.[0-9]+)?/g : /[0-9]{2}/g, "0")].length;
+}
+
+// 作文1問の点。まだ選んでいない項目は 0点とみなす
+export function essayPoints(essay: EssaySpec, points: Record<string, number | undefined>) {
+  if (essay.gate && !points.length) return 0;
+  return essay.rubric.reduce((n, r) => n + (essay.gate && r.key === "length" ? 0 : points[r.key] ?? 0), 0);
 }
 
 // ますが分かれている問題は、全部が指定どおりのときだけ点になる
@@ -151,8 +162,8 @@ export function totalGrades(questions: ExamQuestion[], raw: Record<string, Essay
       const p = raw?.[q.id]?.points?.[r.key];
       if (!r.levels.some((l) => l.points === p)) return null;
       points[r.key] = p;
-      score += p;
     }
+    score += essayPoints(q.essay, points);
     grades[q.id] = { points, comment: String(raw[q.id].comment ?? "").trim().slice(0, 1000), typos: cleanTypos(raw[q.id].typos) };
   }
   return { grades, score };
@@ -185,6 +196,7 @@ export function normalizeAnswer(field: ExamField, value: unknown) {
     const lines = lineTokens(String(value ?? ""));
     return Object.keys(lines).filter((c) => isFreeCell(field, c)).sort().map((c) => `${c}:${lines[c]}`).join(" ");
   }
+  if (field.type === "arrows") return [...String(value ?? "")].filter((c) => field.options.includes(c)).slice(0, field.max).join("");
   if (field.type === "multi") {
     const picked = String(value ?? "").split("、");
     return field.options.filter((o) => picked.includes(o)).join("、");
@@ -253,6 +265,11 @@ export function scoreOf(questions: ExamQuestion[], marks: Marks) {
   return questions.reduce((n, q) => n + pointsOf(q, marks), 0);
 }
 
+// お父さんがつけられる点（高い順）
+export function judgeLevels(q: ExamQuestion) {
+  return [q.points, ...(q.judgePoints ?? []), 0];
+}
+
 // お父さんが決める問題か。説明が空らんのもの、ほかの欄がまちがっているものは、見なくても不正解
 export function needsJudge(q: ExamQuestion, answers: ExamAnswers) {
   const texts = q.fields.filter((f) => f.type === "text");
@@ -276,6 +293,7 @@ export function routeTokens(value: string) {
 
 export function showAnswer(field: ExamField, value: string | undefined) {
   if (!value) return "（空らん）";
+  if (field.type === "arrows") return field.vertical ? `上から ${value}` : value;
   if (field.type === "number") return `${value.replace(field.unit, "")}${field.unit}`; // 「7回」と入れても「7回回」にしない
   if (field.type === "letters") return `${field.prefix ?? ""}${normalizeAnswer(field, value)}${field.suffix ?? ""}`;
   if (field.type === "route") {

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getRole, requirePage } from "@/lib/auth";
 import { getExam, getTry } from "@/lib/examStore";
-import { groupBySection, isEssayExam, needsJudge, pointsOf, scoreOf } from "@/lib/exams";
+import { groupBySection, isEssayExam, judgeLevels, needsJudge, pointsOf, scoreOf } from "@/lib/exams";
 import { listExamMistakes } from "@/lib/mistakeStore";
 import { styles } from "@/app/mistakes/styles";
 import { QuestionExplanation } from "../../QuestionExplanation";
@@ -55,7 +55,7 @@ export default async function ExamResultPage({ params }: { params: Promise<{ id:
                   <div style={{ fontSize: "0.9rem", margin: "6px 0" }}>
                     自分の答え: {q.fields.map((f, i) => <Fragment key={f.key}>{i > 0 && q.fields[i - 1].type !== "text" && "、"}<AnswerView field={f} value={result.answers[q.id]?.[f.key]} /></Fragment>)}
                   </div>
-                  {parent && needsJudge(q, result.answers) && <JudgeAnswer tryId={result.tryId} questionId={q.id} decided={wait ? undefined : ok} answer={q.answer} check={q.check ?? []} />}
+                  {parent && needsJudge(q, result.answers) && <JudgeAnswer tryId={result.tryId} questionId={q.id} levels={judgeLevels(q)} decided={wait ? undefined : pointsOf(q, result)} answer={q.answer} check={q.check ?? []} />}
                   {!ok && !wait && <NotebookLink tryId={result.tryId} questionId={q.id} card={card && { cardId: card.cardId, kind: card.kind }} />}
                   <details>
                     <summary style={{ cursor: "pointer", color: "#1d4ed8" }}>解説を開く</summary>

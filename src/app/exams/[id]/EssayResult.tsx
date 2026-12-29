@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { Exam, ExamTry } from "@/lib/exams";
+import { essayPoints, type Exam, type ExamTry } from "@/lib/exams";
 import type { Mistake } from "@/lib/mistakes";
 import { styles } from "@/app/mistakes/styles";
 import { DeleteTry } from "./DeleteTry";
@@ -40,7 +40,7 @@ export function EssayResult({ exam, result, parent, cards }: { exam: Exam; resul
             <div key={q.id} style={styles.card}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontWeight: "bold" }}>
                 <span>大問{q.id} {q.title}</span>
-                <span style={{ whiteSpace: "nowrap" }}>{grade ? `${Object.values(grade.points).reduce((a, b) => a + b, 0)}/` : ""}{q.points}点</span>
+                <span style={{ whiteSpace: "nowrap" }}>{grade ? `${essayPoints(q.essay!, grade.points)}/` : ""}{q.points}点</span>
               </div>
               {grade && (
                 <>
@@ -48,7 +48,7 @@ export function EssayResult({ exam, result, parent, cards }: { exam: Exam; resul
                     {q.essay?.rubric.map((r) => (
                       <li key={r.key} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "3px 0" }}>
                         <span>{r.label}</span>
-                        <span style={{ whiteSpace: "nowrap" }}>{grade.points[r.key]}/{r.levels[0].points}点</span>
+                        <span style={{ whiteSpace: "nowrap" }}>{q.essay!.gate && r.key === "length" ? (grade.points[r.key] ? "⭕" : "❌ この問題は0点") : `${grade.points[r.key]}/${r.levels[0].points}点`}</span>
                       </li>
                     ))}
                   </ul>

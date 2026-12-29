@@ -39,9 +39,30 @@ function RouteInput({ field, value, onChange }: { field: Extract<ExamField, { ty
   );
 }
 
+function ArrowsInput({ field, value, name, onChange }: { field: Extract<ExamField, { type: "arrows" }>; value: string; name: string; onChange: (v: string) => void }) {
+  const marks = [...value];
+  return (
+    <div role="group" aria-label={name}>
+      <p style={styles.hint}>{field.vertical ? "上から下へ" : "左から右へ"}順番に{field.max}こ、下の記号を押してね。</p>
+      <div aria-live="polite" style={{ display: "flex", flexDirection: field.vertical ? "column" : "row", gap: 4 }}>
+        {Array.from({ length: field.max }, (_, i) => (
+          <span key={i} style={{ width: 34, height: 34, border: "1px solid #94a3b8", borderRadius: 4, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: "1.2rem", fontWeight: "bold" }}>{marks[i]}</span>
+        ))}
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+        {field.options.map((o) => (
+          <button key={o} type="button" disabled={marks.length >= field.max} onClick={() => onChange(value + o)} style={small}>{o}</button>
+        ))}
+        <button type="button" disabled={marks.length === 0} onClick={() => onChange(marks.slice(0, -1).join(""))} style={small}>⌫ 1つ消す</button>
+      </div>
+    </div>
+  );
+}
+
 function FieldInput({ q, field, value, onChange }: { q: ExamQuestionPublic; field: ExamField; value: string; onChange: (v: string) => void }) {
   const name = `大問${q.id} ${field.label}`;
   if (field.type === "route") return <RouteInput field={field} value={value} onChange={onChange} />;
+  if (field.type === "arrows") return <ArrowsInput field={field} value={value} name={name} onChange={onChange} />;
   if (field.type === "cells" || field.type === "lines") return <GridInput field={field} value={value} name={name} onChange={onChange} />;
   if (field.type === "text") {
     return (

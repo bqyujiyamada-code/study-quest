@@ -1,5 +1,5 @@
 import "server-only";
-import { DeleteCommand, GetCommand, PutCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { DeleteCommand, PutCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { db } from "@/lib/db";
 import { EXAM_TABLE } from "@/lib/examStore";
 import type { Exam } from "@/lib/exams";
@@ -21,10 +21,6 @@ export async function listExamMistakes(examId: string) {
   return (res.Items ?? []) as Mistake[];
 }
 
-async function getCard(cardId: string) {
-  return (await db.send(new GetCommand({ TableName: EXAM_TABLE, Key: keyOf(cardId) }))).Item as Mistake | undefined;
-}
-
 async function saveAttempts(card: Mistake, attempts: Mistake["attempts"]) {
   await db.send(
     new UpdateCommand({
@@ -39,11 +35,14 @@ async function saveAttempts(card: Mistake, attempts: Mistake["attempts"]) {
 
 /** 1問1枚。もうあるカードには ❌ を足す（同じ回の分は、何度呼んでも1回だけ） */
 export async function addExamMistakes(exam: Exam, tryId: string, questionIds: string[]) {
+  if (questionIds.length === 0) return;
   const now = new Date().toISOString();
+  const cards = await listExamMistakes(exam.examId);
   await Promise.all(
     exam.questions.filter((q) => questionIds.includes(q.id)).map(async (q) => {
       const cardId = examMistakeId(exam.examId, q.id);
-      const old = await getCard(cardId);
+      // 番号の付け方を変える前のカードも見つかるように、問題の番号でさがす
+      const old = cards.find((m) => m.exam?.questionId === q.id);
       if (old) {
         const attempts = withMiss(old, tryId, now);
         if (attempts) await saveAttempts(old, attempts);
