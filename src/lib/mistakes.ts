@@ -47,6 +47,7 @@ export function isEssaySubject(id: string) {
 export const MISTAKE_KINDS = [
   { id: "calc", label: "計算ミス", emoji: "🔢" },
   { id: "misread", label: "問題の読み違い", emoji: "👀" },
+  { id: "careless", label: "書き間違い・うっかり", emoji: "✏️" },
   { id: "unknown", label: "知らなかった・忘れた", emoji: "📚" },
   { id: "method", label: "解き方が分からなかった", emoji: "🧭" },
   { id: "time", label: "時間切れ", emoji: "⏰" },
