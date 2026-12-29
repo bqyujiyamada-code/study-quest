@@ -151,8 +151,9 @@ export async function judgeAnswer(tryId: string, questionId: string, points: num
     delete partial[q.id];
     if (points > 0 && points < q.points) partial[q.id] = points;
     await db.send(new UpdateCommand({
-      TableName: EXAM_TABLE, Key: tryKey(result.tryId), UpdateExpression: "SET correct = :c, partial = :t, pending = :p, score = :s",
+      TableName: EXAM_TABLE, Key: tryKey(result.tryId), UpdateExpression: "SET correct = :c, #partial = :t, pending = :p, score = :s",
       ConditionExpression: "attribute_exists(cardId)",
+      ExpressionAttributeNames: { "#partial": "partial" }, // partial は DynamoDB の予約語
       ExpressionAttributeValues: { ":c": correct, ":t": partial, ":p": (result.pending ?? []).filter((id) => id !== q.id), ":s": scoreOf(exam.questions, { correct, partial }) },
     }));
     if (correct[q.id]) await removeExamMistakes(exam.examId, result.tryId, [q.id]);
