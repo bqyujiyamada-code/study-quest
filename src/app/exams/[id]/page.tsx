@@ -31,7 +31,7 @@ export default async function ExamPage({ params }: { params: Promise<{ id: strin
       <h2 style={styles.section}>1. 印刷して、紙で解く</h2>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
         <a href={exam.problemPdf} target="_blank" rel="noreferrer" style={link}>📄 問題用紙</a>
-        <a href={exam.sheetPdf} target="_blank" rel="noreferrer" style={link}>📄 解答用紙</a>
+        {exam.sheetPdf && <a href={exam.sheetPdf} target="_blank" rel="noreferrer" style={link}>📄 解答用紙</a>}
       </div>
       <details style={{ marginTop: 12 }}>
         <summary style={{ cursor: "pointer" }}>画面で問題を見る</summary>
@@ -60,7 +60,7 @@ export default async function ExamPage({ params }: { params: Promise<{ id: strin
         </>
       ) : (
         <>
-          <h2 style={styles.section}>2. 解答用紙に書いた答えを、そのまま入れる</h2>
+          <h2 style={styles.section}>2. {exam.sheetPdf ? "解答用紙" : "紙"}に書いた答えを、そのまま入れる</h2>
           <AnswerForm examId={exam.examId} questions={exam.questions.map(toPublicQuestion)} />
         </>
       )}

@@ -3,6 +3,7 @@
 //   <examId>_解説.json … 設問・正解・解説（examId が一致すること）
 //   <examId>mondai_訂正ずみ.pdf があれば、<examId>mondai.pdf の代わりに使う
 //   <examId>mondai.pdf / <examId>kaitouyoushi.pdf / <examId>_pages/1.png〜 … 問題用紙のページ画像
+//   （問題用紙に答えを書く弱点練習には、kaitouyoushi.pdf は無くてよい）
 // 入れ直すと、写真とPDFは同じ場所に上書きし、解いた記録は残る
 import fs from "node:fs";
 import path from "node:path";
@@ -38,6 +39,7 @@ const pageImages = [];
 for (let n = 1; n <= pages; n++) pageImages.push(await put(`${examId}_pages/${n}.png`, `page-${n}`, "png", "image/png", old?.pageImages?.[n - 1]));
 const fixedPdf = `${examId}mondai_訂正ずみ.pdf`;
 const problemPdf = await put(fs.existsSync(path.join(dir, fixedPdf)) ? fixedPdf : `${examId}mondai.pdf`, "mondai", "pdf", "application/pdf", old?.problemPdf);
-const sheetPdf = await put(`${examId}kaitouyoushi.pdf`, "youshi", "pdf", "application/pdf", old?.sheetPdf);
-await db.send(new PutCommand({ TableName, Item: { ...Key, ...exam, pageImages, problemPdf, sheetPdf, updatedAt: new Date().toISOString() } }));
+const sheet = `${examId}kaitouyoushi.pdf`;
+const sheetPdf = fs.existsSync(path.join(dir, sheet)) ? await put(sheet, "youshi", "pdf", "application/pdf", old?.sheetPdf) : undefined;
+await db.send(new PutCommand({ TableName, Item: { ...Key, ...exam, pageImages, problemPdf, ...(sheetPdf && { sheetPdf }), updatedAt: new Date().toISOString() } }));
 console.log(`${examId}: ${exam.questions.length}問・${pages}ページを入れました`);

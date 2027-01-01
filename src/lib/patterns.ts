@@ -68,6 +68,11 @@ const QUESTIONS: Record<string, Partial<Record<PatternId, string[]>>> = {
   r6teki2: { data: ["1(1)"], proposal: ["1(2)"], role: ["2"] },
   r7teki2: { compare: ["1(1)"], proposal: ["1(2)"], data: ["2(1)"], myExample: ["2(2)"] },
   r8teki2: { myExample: ["1(1)", "1(2)"], compare: ["2(1)"], proposal: ["2(2)"] },
+  renshu1: { time: ["1(1)", "1(2)", "1(3)"], tryAll: ["1(4)"] },
+  renshu2: { stepByStep: ["2(1)", "2(2)"], tryAll: ["2(3)"] },
+  renshu3: { conditions: ["3(2)", "3(3)", "3(4)"], time: ["3(1)"] },
+  renshu4: { conditions: ["4(2)"], rule: ["4(1)"] },
+  renshu5: { stepByStep: ["5(1)", "5(2)"], time: ["5(4)", "5(5)"] },
 };
 
 export function patternOf(examId: string | undefined, questionId: string | undefined): Pattern | undefined {

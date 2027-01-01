@@ -19,11 +19,13 @@ function LineIcon({ shape }: { shape: string }) {
 // マスの図。onTap があれば押せる（問題にはじめから書いてあるマスは押せない）
 export function GridView({ field, value, name, onTap }: { field: GridField; value: string; name: string; onTap?: (cell: string) => void }) {
   const marks = field.type === "cells" ? Object.fromEntries(cellTokens(value).map((c) => [c, field.mark])) : lineTokens(value);
-  const rows = Array.from({ length: field.size }, (_, i) => i + 1);
+  const count = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+  const cols = count(field.size);
+  const rows = count(field.type === "cells" ? field.rows ?? field.size : field.size);
   const side = onTap ? 48 : 30;
   return (
     <div role="group" aria-label={name} style={{ display: "inline-grid", gridTemplateColumns: `repeat(${field.size}, ${side}px)`, border: "1px solid #475569", background: "#fff" }}>
-      {rows.flatMap((r) => rows.map((c) => {
+      {rows.flatMap((r) => cols.map((c) => {
         const cell = `${r}${c}`;
         const given = field.fixed[cell];
         const mark = marks[cell];

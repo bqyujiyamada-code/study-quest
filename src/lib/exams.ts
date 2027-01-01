@@ -17,8 +17,8 @@ export type ExamField =
   | { key: string; type: "route"; label: string; circle: boolean }
   // 説明を書く欄。機械では採点せず、お父さんが決める
   | { key: string; type: "text"; label: string }
-  // マスに印を入れる。答えは "13 31"（上から1・左から3 と 上から3・左から1）
-  | { key: string; type: "cells"; label: string; size: number; fixed: Record<string, string>; mark: string }
+  // マスに印を入れる。size は横のマスの数で、縦の数がちがうときだけ rows を持つ。答えは "13 31"（上から1・左から3 と 上から3・左から1）
+  | { key: string; type: "cells"; label: string; size: number; rows?: number; fixed: Record<string, string>; mark: string }
   // マスに線を引く。答えは "15:LD 41:UD"（どの辺とどの辺をつなぐか）
   | { key: string; type: "lines"; label: string; size: number; fixed: Record<string, string> };
 
@@ -94,7 +94,7 @@ export type Exam = {
   note?: string; // 解く前に知らせること（問題の訂正など）
   pageImages: string[]; // 問題用紙 1ページ目から
   problemPdf: string;
-  sheetPdf: string;
+  sheetPdf?: string; // 問題用紙に答えを書くもの（弱点練習）には無い
   questions: ExamQuestion[];
 };
 
@@ -113,6 +113,9 @@ export type ExamTry = {
   aiError?: string;
   grades?: Record<string, EssayGrade>;
 };
+
+// 間違いノートの傾向に合わせて作った練習。過去問と同じ形で入れて、一覧では分けて出す
+export const isDrill = (examId: string) => examId.startsWith("renshu");
 
 export function isEssayExam(exam: Exam) {
   return exam.questions.some((q) => q.essay);
@@ -181,8 +184,8 @@ export function lineTokens(value: string): Record<string, string> {
   return Object.fromEntries([...value.slice(0, 400).matchAll(/([1-9]{2}):(LR|UD|LD|RD|LU|RU)/g)].map((m) => [m[1], m[2]]));
 }
 
-function isFreeCell(field: { size: number; fixed: Record<string, string> }, cell: string) {
-  return Number(cell[0]) <= field.size && Number(cell[1]) <= field.size && !field.fixed[cell];
+function isFreeCell(field: { size: number; rows?: number; fixed: Record<string, string> }, cell: string) {
+  return Number(cell[0]) <= (field.rows ?? field.size) && Number(cell[1]) <= field.size && !field.fixed[cell];
 }
 
 // 全角・小文字・空白や区切りのちがいをそろえる
